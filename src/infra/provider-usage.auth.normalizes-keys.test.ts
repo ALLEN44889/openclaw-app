@@ -13,6 +13,10 @@ describe("resolveProviderAuths key normalization", () => {
     Z_AI_API_KEY: undefined,
     MINIMAX_API_KEY: undefined,
     MINIMAX_CODE_PLAN_KEY: undefined,
+    MOONSHOT_API_KEY: undefined,
+    KIMI_API_KEY: undefined,
+    KIMI_BALANCE_API_KEY: undefined,
+    KIMICODE_API_KEY: undefined,
     XIAOMI_API_KEY: undefined,
   } satisfies Record<string, string | undefined>;
 
@@ -176,15 +180,17 @@ describe("resolveProviderAuths key normalization", () => {
   it.each([
     {
       name: "strips embedded CR/LF from env keys",
-      providers: ["zai", "minimax", "xiaomi"] as const,
+      providers: ["zai", "minimax", "moonshot", "xiaomi"] as const,
       env: {
         ZAI_API_KEY: "zai-\r\nkey",
         MINIMAX_API_KEY: "minimax-\r\nkey",
+        MOONSHOT_API_KEY: "moonshot-\r\nkey",
         XIAOMI_API_KEY: "xiaomi-\r\nkey",
       },
       expected: [
         { provider: "zai", token: "zai-key" },
         { provider: "minimax", token: "minimax-key" },
+        { provider: "moonshot", token: "moonshot-key" },
         { provider: "xiaomi", token: "xiaomi-key" },
       ],
     },
@@ -291,7 +297,7 @@ describe("resolveProviderAuths key normalization", () => {
 
   it("uses config api keys when env and profiles are missing", async () => {
     await expectResolvedAuthsFromSuiteHome({
-      providers: ["zai", "minimax", "xiaomi"],
+      providers: ["zai", "minimax", "moonshot", "xiaomi"],
       setup: async (home) => {
         const modelDef = {
           id: "test-model",
@@ -315,6 +321,11 @@ describe("resolveProviderAuths key normalization", () => {
                 models: [modelDef],
                 apiKey: "cfg-minimax-key", // pragma: allowlist secret
               },
+              moonshot: {
+                baseUrl: "https://api.moonshot.ai/v1",
+                models: [modelDef],
+                apiKey: "cfg-moonshot-key",
+              },
               xiaomi: {
                 baseUrl: "https://api.xiaomi.example",
                 models: [modelDef],
@@ -327,6 +338,7 @@ describe("resolveProviderAuths key normalization", () => {
       expected: [
         { provider: "zai", token: "cfg-zai-key" },
         { provider: "minimax", token: "cfg-minimax-key" },
+        { provider: "moonshot", token: "cfg-moonshot-key" },
         { provider: "xiaomi", token: "cfg-xiaomi-key" },
       ],
     });
@@ -334,9 +346,34 @@ describe("resolveProviderAuths key normalization", () => {
 
   it("returns no auth when providers have no configured credentials", async () => {
     await expectResolvedAuthsFromSuiteHome({
-      providers: ["zai", "minimax", "xiaomi"],
+      providers: ["zai", "minimax", "moonshot", "xiaomi"],
       expected: [],
     });
+  });
+
+  it("accepts kimi-coding profiles for moonshot usage auth", async () => {
+    await withSuiteHome(
+      async (home) => {
+        await writeAuthProfiles(home, {
+          "kimi-coding:default": {
+            type: "api_key",
+            provider: "kimi-coding",
+            key: "kimi-coding-key",
+          },
+        });
+
+        const auths = await resolveProviderAuths({
+          providers: ["moonshot"],
+        });
+        expect(auths).toEqual([{ provider: "moonshot", token: "kimi-coding-key" }]);
+      },
+      {
+        MOONSHOT_API_KEY: undefined,
+        KIMI_API_KEY: undefined,
+        KIMI_BALANCE_API_KEY: undefined,
+        KIMICODE_API_KEY: undefined,
+      },
+    );
   });
 
   it("uses zai api_key auth profiles when env and config are missing", async () => {

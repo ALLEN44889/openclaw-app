@@ -10,6 +10,8 @@ describe("provider-usage.shared", () => {
   it.each([
     { value: "z-ai", expected: "zai" },
     { value: " GOOGLE-GEMINI-CLI ", expected: "google-gemini-cli" },
+    { value: " moonshot ", expected: "moonshot" },
+    { value: " kimi-coding ", expected: "moonshot" },
     { value: "unknown-provider", expected: undefined },
     { value: undefined, expected: undefined },
     { value: null, expected: undefined },
