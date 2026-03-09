@@ -28,6 +28,7 @@ import { splitTelegramCaption } from "./caption.js";
 import { resolveTelegramFetch } from "./fetch.js";
 import { renderTelegramHtmlText, splitTelegramHtmlChunks } from "./format.js";
 import {
+  EMPTY_TEXT_ERR_RE,
   isRecoverableTelegramNetworkError,
   isSafeToRetrySendError,
   isTelegramServerError,
@@ -360,8 +361,6 @@ function removeMessageThreadIdParam(
   delete next.message_thread_id;
   return Object.keys(next).length > 0 ? next : undefined;
 }
-
-const EMPTY_TEXT_ERR_RE = /message text is empty|text must be non-empty/i;
 
 function isTelegramHtmlParseError(err: unknown): boolean {
   return PARSE_ERR_RE.test(formatErrorMessage(err));
