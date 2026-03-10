@@ -6,6 +6,7 @@ import {
   modelsAliasesListCommand,
   modelsAliasesRemoveCommand,
   modelsAuthAddCommand,
+  modelsAuthCleanCommand,
   modelsAuthLoginCommand,
   modelsAuthOrderClearCommand,
   modelsAuthOrderGetCommand,
@@ -395,6 +396,27 @@ export function registerModelsCli(program: Command) {
         defaultRuntime.error(String(err));
         defaultRuntime.exit(1);
       }
+    });
+
+  auth
+    .command("clean")
+    .description(
+      "Remove stale profiles from auth-profiles.json that are not configured in openclaw.json",
+    )
+    .option("--agent <id>", "Agent id to clean (default: main)")
+    .option("--dry-run", "Preview removals without writing changes")
+    .option("--json", "Output as JSON")
+    .action((opts) => {
+      runModelsCommand(async () => {
+        await modelsAuthCleanCommand(
+          {
+            agent: opts.agent as string | undefined,
+            dryRun: Boolean(opts.dryRun),
+            json: Boolean(opts.json),
+          },
+          defaultRuntime,
+        );
+      });
     });
 
   const order = auth.command("order").description("Manage per-agent auth profile order overrides");
