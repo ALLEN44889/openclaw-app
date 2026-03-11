@@ -419,8 +419,8 @@ export async function monitorWebInbox(options: {
       if (upsert.type === "append") {
         const APPEND_RECENT_GRACE_MS = 60_000;
         const msgTsRaw = msg.messageTimestamp;
-        const msgTsMs =
-          typeof msgTsRaw === "number" && Number.isFinite(msgTsRaw) ? msgTsRaw * 1000 : 0;
+        const msgTsNum = msgTsRaw != null ? Number(msgTsRaw) : NaN;
+        const msgTsMs = Number.isFinite(msgTsNum) ? msgTsNum * 1000 : 0;
         if (msgTsMs < connectedAtMs - APPEND_RECENT_GRACE_MS) {
           continue;
         }
