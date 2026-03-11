@@ -300,11 +300,14 @@ export function createSynologyChatPlugin() {
                     // message-size limit (~2 000 chars).
                     const chunks = chunkTextForSynology(text, 2000);
                     for (let i = 0; i < chunks.length; i++) {
-                      // Only pass userId on the first chunk to avoid N push notifications
+                      // user_ids is required on every chunk — the chatbot API
+                      // (method=chatbot) returns error 800 "no target" without it.
+                      // This means N chunks = N push notifications, but that's an
+                      // inherent Synology Chat API limitation.
                       const ok = await sendMessage(
                         account.incomingUrl,
                         chunks[i],
-                        i === 0 ? sendUserId : undefined,
+                        sendUserId,
                         account.allowInsecureSsl,
                       );
                       if (!ok) {
