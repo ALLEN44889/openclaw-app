@@ -140,6 +140,46 @@ describe("chunkTextForSynology", () => {
     expect(chunks.length).toBe(4); // 30 + 30 + 30 + 10
     expect(chunks.join("")).toBe(text);
   });
+
+  // Regression: off-by-one when newline sits exactly at position `limit`
+  // Previously lastIndexOf("\n", limit) could return `limit`, producing
+  // a chunk of limit+1 characters after the +1 adjustment.
+  it("does not exceed limit when newline is at the boundary", () => {
+    const limit = 50;
+    // Place newline exactly at index `limit` (position 50)
+    const text = "a".repeat(limit) + "\n" + "b".repeat(limit);
+    const chunks = chunkTextForSynology(text, limit);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(limit);
+    }
+    expect(chunks.join("")).toBe(text);
+  });
+
+  // Same regression for space fallback
+  it("does not exceed limit when space is at the boundary", () => {
+    const limit = 50;
+    // Place space exactly at index `limit` (position 50)
+    const text = "a".repeat(limit) + " " + "b".repeat(limit);
+    const chunks = chunkTextForSynology(text, limit);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(limit);
+    }
+    expect(chunks.join("")).toBe(text);
+  });
+
+  it("all chunks respect the limit for various boundary positions", () => {
+    const limit = 100;
+    // Test newlines at positions limit-1, limit, limit+1
+    for (const offset of [-1, 0, 1]) {
+      const pos = limit + offset;
+      const text = "x".repeat(pos) + "\n" + "y".repeat(limit * 2);
+      const chunks = chunkTextForSynology(text, limit);
+      for (const chunk of chunks) {
+        expect(chunk.length).toBeLessThanOrEqual(limit);
+      }
+      expect(chunks.join("")).toBe(text);
+    }
+  });
 });
 
 describe("sendFileUrl", () => {

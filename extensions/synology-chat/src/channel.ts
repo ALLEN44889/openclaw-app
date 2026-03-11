@@ -299,13 +299,20 @@ export function createSynologyChatPlugin() {
                     // reply dispatching.  Chunk here to respect Synology Chat's
                     // message-size limit (~2 000 chars).
                     const chunks = chunkTextForSynology(text, 2000);
-                    for (const chunk of chunks) {
-                      await sendMessage(
+                    for (let i = 0; i < chunks.length; i++) {
+                      // Only pass userId on the first chunk to avoid N push notifications
+                      const ok = await sendMessage(
                         account.incomingUrl,
-                        chunk,
-                        sendUserId,
+                        chunks[i],
+                        i === 0 ? sendUserId : undefined,
                         account.allowInsecureSsl,
                       );
+                      if (!ok) {
+                        log?.warn?.(
+                          `Chunk ${i + 1}/${chunks.length} failed for ${msg.from}, aborting remaining chunks`,
+                        );
+                        break;
+                      }
                     }
                   }
                 },

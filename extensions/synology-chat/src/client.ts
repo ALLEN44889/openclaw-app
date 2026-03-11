@@ -35,14 +35,16 @@ export function chunkTextForSynology(text: string, limit: number): string[] {
     let splitAt = -1;
 
     // Prefer splitting at a newline
-    const newlineIdx = remaining.lastIndexOf("\n", limit);
+    // Use limit - 1 to prevent off-by-one: lastIndexOf can return limit itself,
+    // and +1 would produce a chunk of limit+1 characters
+    const newlineIdx = remaining.lastIndexOf("\n", limit - 1);
     if (newlineIdx >= minChunkSize) {
       splitAt = newlineIdx + 1; // include the newline in the current chunk
     }
 
     // Fall back to splitting at a space
     if (splitAt === -1) {
-      const spaceIdx = remaining.lastIndexOf(" ", limit);
+      const spaceIdx = remaining.lastIndexOf(" ", limit - 1);
       if (spaceIdx >= minChunkSize) {
         splitAt = spaceIdx + 1;
       }
