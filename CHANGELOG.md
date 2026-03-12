@@ -75,6 +75,7 @@ Docs: https://docs.openclaw.ai
 
 ### Fixes
 
+- Cron/manual run: fix `cron run` returning `{ enqueued: true }` but never executing — `enqueueRun` now reserves the job under lock before enqueuing the background task, eliminating the TOCTOU race where a concurrent timer tick could steal the job between the eligibility check and the deferred execution. (#42152)
 - Agents/text sanitization: strip leaked model control tokens (`<|...|>` and full-width `<｜...｜>` variants) from user-facing assistant text, preventing GLM-5 and DeepSeek internal delimiters from reaching end users. (#42173) Thanks @imwyvern.
 - iOS/gateway foreground recovery: reconnect immediately on foreground return after stale background sockets are torn down, so the app no longer stays disconnected until a later wake path happens. (#41384) Thanks @mbelinky.
 - Gateway/Control UI: keep dashboard auth tokens in session-scoped browser storage so same-tab refreshes preserve remote token auth without restoring long-lived localStorage token persistence, while scoping tokens to the selected gateway URL and fragment-only bootstrap flow. (#40892) thanks @velvet-shark.
