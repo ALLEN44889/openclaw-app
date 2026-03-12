@@ -437,10 +437,17 @@ export async function tryDispatchAcpReply(params: {
     // Bound the wait to 5 s so that a stalled routed-send never prevents the
     // error reply from being emitted (refs PR #36860 comment 2922136054).
     // refs review comment 2921919543 on PR #36860.
-    await Promise.race([
-      lastDeliveryPromise,
-      new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
-    ]);
+    let boundedWaitHandle: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        lastDeliveryPromise,
+        new Promise<void>((resolve) => {
+          boundedWaitHandle = setTimeout(resolve, 5_000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(boundedWaitHandle);
+    }
     await projector.flush(true);
     const acpError = toAcpRuntimeError({
       error: err,
