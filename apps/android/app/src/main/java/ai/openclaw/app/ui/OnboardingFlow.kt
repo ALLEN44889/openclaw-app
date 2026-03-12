@@ -289,7 +289,7 @@ fun OnboardingFlow(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     rememberSaveable {
       mutableStateOf(smsAvailable && isPermissionGranted(context, Manifest.permission.SEND_SMS))
     }
-  var enableCallLog by rememberSaveable { mutableStateOf(false) }
+  var enableCallLog by rememberSaveable { mutableStateOf(isPermissionGranted(context, Manifest.permission.READ_CALL_LOG)) }
 
   var pendingPermissionToggle by remember { mutableStateOf<PermissionToggle?>(null) }
   var pendingSpecialAccessToggle by remember { mutableStateOf<SpecialAccessToggle?>(null) }
@@ -1477,7 +1477,7 @@ private fun PermissionsStep(
     }
     InlineDivider()
     PermissionToggleRow(
-      title = "CallLog",
+      title = "Call Log",
       subtitle = "calllog.search",
       checked = enableCallLog,
       granted = isPermissionGranted(context, Manifest.permission.READ_CALL_LOG),
