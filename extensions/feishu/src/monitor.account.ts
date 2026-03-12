@@ -388,13 +388,15 @@ function registerEventHandlers(
 
   /**
    * Dispatch a control command bypassing the per-chat queue.
-   * Flushes any pending debounced text for the same sender/thread first
-   * so buffered messages are not orphaned or reordered.
+   * Any pending debounced text for the same sender/thread is flushed
+   * in the background (fire-and-forget) so the control command is not
+   * blocked behind queued work from `onFlush` → `enqueue`.
    */
   const dispatchCommandDirectly = async (event: FeishuMessageEvent) => {
     const key = resolveDebounceKey(event);
     if (key) {
-      await inboundDebouncer.flushKey(key);
+      // Fire-and-forget: flush pending text without blocking the command.
+      void inboundDebouncer.flushKey(key);
     }
     await invokeHandler(event);
   };
