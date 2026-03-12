@@ -673,6 +673,18 @@ export class AcpSessionManager {
             input.signal && typeof AbortSignal.any === "function"
               ? AbortSignal.any([input.signal, internalAbortController.signal])
               : internalAbortController.signal;
+          // Abort-awareness for in-flight onEvent callbacks:
+          // If the combined signal fires while onEvent is awaited, we must stop
+          // waiting so runTurn can exit and release the session actor lock promptly.
+          // Without this, the lock is held until the stalled callback settles,
+          // blocking all subsequent turns for the session despite the timeout.
+          const abortPromise = new Promise<void>((resolve) => {
+            if (combinedSignal.aborted) {
+              resolve();
+            } else {
+              combinedSignal.addEventListener("abort", () => resolve(), { once: true });
+            }
+          });
           for await (const event of runtime.runTurn({
             handle,
             text: input.text,
@@ -688,7 +700,9 @@ export class AcpSessionManager {
               );
             }
             if (input.onEvent && !combinedSignal.aborted) {
-              await input.onEvent(event);
+              // Race the callback against the abort signal so a stalled onEvent
+              // does not hold the session actor lock past the turn timeout.
+              await Promise.race([input.onEvent(event), abortPromise]);
             }
           }
           if (streamError) {
