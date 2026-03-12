@@ -528,6 +528,59 @@ describe("tryDispatchAcpReply", () => {
     }
   });
 
+  it("discards in-flight onEvent delivery when cancelSession combined abort fires (onCombinedAbort gate)", async () => {
+    // Regression: turnAbortFired was only set from the withTimeout signal, but
+    // cancelSession aborts the manager's internal controller (which fires the
+    // combined signal), not the withTimeout signal. An in-flight
+    // projector.onEvent could therefore call deliver() after runTurn exited via
+    // the cancel path — emitting stale content before the error reply.
+    // Fix: onCombinedAbort sets turnAbortFired for ALL abort sources, not just
+    // timeout. refs review comment 2924797850 on PR #36860.
+    setReadyAcpResolution();
+
+    let capturedOnEvent: ((event: unknown) => Promise<void>) | undefined;
+    const { dispatcher } = createDispatcher();
+
+    managerMocks.runTurn.mockImplementationOnce(
+      ({
+        onEvent,
+        onCombinedAbort,
+      }: {
+        onEvent: (event: unknown) => Promise<void>;
+        onCombinedAbort?: () => void;
+      }) => {
+        capturedOnEvent = onEvent;
+        // Simulate cancelSession: the combined signal fires (sets turnAbortFired
+        // via onCombinedAbort), then runTurn rejects — matching the real path
+        // where internalAbortController.abort() fires the combined signal before
+        // the runtime error propagates back.
+        onCombinedAbort?.();
+        return Promise.reject(new AcpRuntimeError("ACP_TURN_FAILED", "Session was cancelled."));
+      },
+    );
+
+    await runDispatch({ bodyForAgent: "cancel-test", dispatcher });
+
+    // Simulate a stale in-flight onEvent callback that was mid-await when the
+    // combined abort fired. turnAbortFired must already be true (set by
+    // onCombinedAbort) so deliver() is blocked.
+    expect(capturedOnEvent).toBeDefined();
+    await capturedOnEvent!({
+      type: "text_delta",
+      text: "stale-post-cancel",
+      tag: "agent_message_chunk",
+    });
+
+    // No block content should have been delivered — turnAbortFired was set
+    // by onCombinedAbort before the in-flight onEvent could call deliver().
+    expect(dispatcher.sendBlockReply).not.toHaveBeenCalled();
+    // The cancel error reply IS delivered via the direct delivery.deliver()
+    // call in the catch block, which bypasses the turnAbortFired gate.
+    expect(dispatcher.sendFinalReply).toHaveBeenCalledWith(
+      expect.objectContaining({ isError: true }),
+    );
+  });
+
   it("awaits in-flight projector delivery before sending timeout error reply", async () => {
     // Regression: when the abort fires while delivery.deliver() is mid-await
     // (e.g. an in-flight routeReply during a live tool event), the catch path

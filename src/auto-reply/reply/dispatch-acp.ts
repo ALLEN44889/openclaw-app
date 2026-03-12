@@ -253,12 +253,17 @@ export async function tryDispatchAcpReply(params: {
           resolveAgentIdFromSessionKey(sessionKey)
         ).trim()
       : resolveAgentIdFromSessionKey(sessionKey);
-  // abortFired flag: set to true when the turn's timeout signal fires. Any
-  // in-flight projector.onEvent callback that is mid-await when the abort
-  // fires will find turnAbortFired=true on its next deliver() call and
+  // turnAbortFired flag: set to true when ANY abort source causes runTurn to
+  // short-circuit onEvent — including the withTimeout signal (timeout path)
+  // and AcpSessionManager's internal cancelSession controller (cancel path).
+  // In-flight projector.onEvent callbacks that are mid-await when the abort
+  // fires will find turnAbortFired=true on their next deliver() call and
   // silently discard the stale output, preventing contradictory responses
-  // (timeout error reply followed by block content from the abandoned turn).
-  // refs review comment 2921609064 on PR #36860.
+  // (error reply followed by block content from the abandoned turn).
+  // The withTimeout signal sets it via a pre-runTurn listener (early abort
+  // coverage); onCombinedAbort sets it for ALL sources once the combined
+  // signal is constructed inside runTurn (cancelSession coverage).
+  // refs review comments 2921609064 and 2924797850 on PR #36860.
   let turnAbortFired = false;
   // Tracks the last projector-initiated delivery promise so the catch path can
   // await settlement before sending the timeout error reply — prevents concurrent
@@ -343,8 +348,10 @@ export async function tryDispatchAcpReply(params: {
     });
     await withTimeout(
       (signal) => {
-        // Register abort listener before runTurn so the flag is set
+        // Pre-runTurn listener on the withTimeout signal: sets turnAbortFired
         // synchronously when the timeout fires, before any microtask runs.
+        // This covers early abort (e.g. during runTurn's setup await points)
+        // before the combined signal is constructed inside manager.core.
         signal?.addEventListener(
           "abort",
           () => {
@@ -367,6 +374,15 @@ export async function tryDispatchAcpReply(params: {
               return Promise.resolve();
             }
             return projector.onEvent(event);
+          },
+          // onCombinedAbort fires when the combined signal (timeout OR
+          // cancelSession internal controller) aborts inside runTurn.
+          // This broadens the guard beyond the withTimeout signal alone,
+          // ensuring in-flight deliver() calls are suppressed for ALL abort
+          // sources — not just the timeout path.
+          // refs review comment 2924797850 on PR #36860.
+          onCombinedAbort: () => {
+            turnAbortFired = true;
           },
           signal,
         });

@@ -673,6 +673,18 @@ export class AcpSessionManager {
             input.signal && typeof AbortSignal.any === "function"
               ? AbortSignal.any([input.signal, internalAbortController.signal])
               : internalAbortController.signal;
+          // Notify the caller when the combined signal fires so it can set its
+          // own "turn is no longer active" guard. This covers ALL abort sources
+          // (timeout AND cancelSession internal controller), giving callers a
+          // single hook that fires regardless of which path short-circuits
+          // onEvent. refs PR #36860 comment 2924797850.
+          if (input.onCombinedAbort) {
+            if (combinedSignal.aborted) {
+              input.onCombinedAbort();
+            } else {
+              combinedSignal.addEventListener("abort", input.onCombinedAbort, { once: true });
+            }
+          }
           // Abort-awareness for in-flight onEvent callbacks:
           // If the combined signal fires while onEvent is awaited, we must stop
           // waiting so runTurn can exit and release the session actor lock promptly.

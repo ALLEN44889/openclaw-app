@@ -1422,4 +1422,67 @@ describe("AcpSessionManager", () => {
     // Only the event emitted before abort should have been dispatched.
     expect(dispatchedTexts).toEqual(["early"]);
   });
+
+  it("calls onCombinedAbort when the internal cancelSession abort fires", async () => {
+    // Regression guard: onCombinedAbort must fire for the cancelSession path
+    // (internalAbortController), not just the caller's withTimeout signal.
+    // This lets dispatch-acp.ts set turnAbortFired for ALL abort sources.
+    // refs PR #36860 comment 2924797850.
+    const runtimeState = createRuntime();
+    hoisted.requireAcpRuntimeBackendMock.mockReturnValue({
+      id: "acpx",
+      runtime: runtimeState.runtime,
+    });
+    hoisted.readAcpSessionEntryMock.mockReturnValue({
+      sessionKey: "agent:codex:acp:session-1",
+      storeSessionKey: "agent:codex:acp:session-1",
+      acp: readySessionMeta(),
+    });
+
+    let enteredRun = false;
+    runtimeState.runTurn.mockImplementation(async function* (input: { signal?: AbortSignal }) {
+      enteredRun = true;
+      // Wait until the combined signal fires (simulates a stalled turn).
+      await new Promise<void>((resolve) => {
+        if (input.signal?.aborted) {
+          resolve();
+          return;
+        }
+        input.signal?.addEventListener("abort", () => resolve(), { once: true });
+      });
+      yield { type: "done" as const, stopReason: "cancel" };
+    });
+
+    const onCombinedAbortCalls: number[] = [];
+    const manager = new AcpSessionManager();
+    const runPromise = manager
+      .runTurn({
+        cfg: baseCfg,
+        sessionKey: "agent:codex:acp:session-1",
+        text: "long task",
+        mode: "prompt",
+        requestId: "r-combined-abort",
+        onCombinedAbort: () => {
+          onCombinedAbortCalls.push(Date.now());
+        },
+      })
+      .catch(() => {
+        // May reject if the runtime throws on abort — expected.
+      });
+
+    await vi.waitFor(() => {
+      expect(enteredRun).toBe(true);
+    });
+
+    // cancelSession aborts the internal controller, which fires the combined signal.
+    await manager.cancelSession({
+      cfg: baseCfg,
+      sessionKey: "agent:codex:acp:session-1",
+      reason: "manual-cancel",
+    });
+    await runPromise;
+
+    // onCombinedAbort must have been called exactly once when cancelSession fired.
+    expect(onCombinedAbortCalls).toHaveLength(1);
+  });
 });
