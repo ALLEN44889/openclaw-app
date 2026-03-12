@@ -386,16 +386,26 @@ function registerEventHandlers(
     return Boolean(text) && core.channel.text.hasControlCommand(text, cfg);
   };
 
+  /** Commands that discard pending work — buffered text should be dropped. */
+  const isDestructiveCommand = (text: string): boolean => {
+    const lowered = text.trim().toLowerCase();
+    return lowered === "/stop" || lowered === "/new";
+  };
+
   /**
    * Dispatch a control command bypassing the per-chat queue.
-   * Any pending debounced text for the same sender/thread is dropped
-   * (not flushed) so stale buffered input cannot restart work after
-   * a /stop or /new command.
+   * For destructive commands (/stop, /new), pending debounced text is
+   * dropped so stale input cannot restart work after the command.
+   * Informational commands (/status, /help) bypass the queue without
+   * discarding buffered text.
    */
   const dispatchCommandDirectly = async (event: FeishuMessageEvent) => {
     const key = resolveDebounceKey(event);
     if (key) {
-      inboundDebouncer.dropKey(key);
+      const text = resolveDebounceText(event);
+      if (isDestructiveCommand(text)) {
+        inboundDebouncer.dropKey(key);
+      }
     }
     await invokeHandler(event);
   };
