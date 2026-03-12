@@ -15,6 +15,7 @@ const feishuRuntimeMockModule = vi.hoisted(() => ({
         createInboundDebouncer: () => ({
           enqueue: async () => {},
           flushKey: async () => {},
+          dropKey: () => {},
         }),
       },
       text: {
