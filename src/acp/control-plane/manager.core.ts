@@ -690,13 +690,35 @@ export class AcpSessionManager {
           // waiting so runTurn can exit and release the session actor lock promptly.
           // Without this, the lock is held until the stalled callback settles,
           // blocking all subsequent turns for the session despite the timeout.
-          const abortPromise = new Promise<void>((resolve) => {
-            if (combinedSignal.aborted) {
-              resolve();
-            } else {
-              combinedSignal.addEventListener("abort", () => resolve(), { once: true });
+          //
+          // Per-event helper: races onEvent(event) against the abort signal with
+          // proper listener cleanup on every settle. Unlike a single shared
+          // abortPromise (which accumulates reactions across all loop iterations),
+          // this attaches and removes exactly one listener per event so there is
+          // no long-lived pending promise growing reactions linearly with stream
+          // length.
+          const awaitWithAbort = (p: Promise<void> | void): Promise<void> => {
+            if (!p) {
+              return Promise.resolve();
             }
-          });
+            if (combinedSignal.aborted) {
+              return Promise.reject(new DOMException("Turn aborted", "AbortError"));
+            }
+            return new Promise<void>((resolve, reject) => {
+              const onAbort = () => reject(new DOMException("Turn aborted", "AbortError"));
+              combinedSignal.addEventListener("abort", onAbort, { once: true });
+              p.then(
+                () => {
+                  combinedSignal.removeEventListener("abort", onAbort);
+                  resolve();
+                },
+                (err) => {
+                  combinedSignal.removeEventListener("abort", onAbort);
+                  reject(err);
+                },
+              );
+            });
+          };
           for await (const event of runtime.runTurn({
             handle,
             text: input.text,
@@ -714,7 +736,7 @@ export class AcpSessionManager {
             if (input.onEvent && !combinedSignal.aborted) {
               // Race the callback against the abort signal so a stalled onEvent
               // does not hold the session actor lock past the turn timeout.
-              await Promise.race([input.onEvent(event), abortPromise]);
+              await awaitWithAbort(input.onEvent(event));
             }
           }
           if (streamError) {
