@@ -35,8 +35,10 @@ const PROVIDER_CAPABILITIES: Record<string, Partial<ProviderCapabilities>> = {
   },
   // kimi-coding natively supports Anthropic tool framing (input_schema);
   // converting to OpenAI format causes XML text fallback instead of tool_use blocks.
+  // Also cannot handle re-sent thinking signatures (crashes on turn 2+).
   "kimi-coding": {
     preserveAnthropicThinkingSignatures: false,
+    dropThinkingBlockModelHints: ["kimi", "k2", "moonshot"],
   },
   mistral: {
     transcriptToolCallIdMode: "strict9",
