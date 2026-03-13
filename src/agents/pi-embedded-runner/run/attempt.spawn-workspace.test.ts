@@ -506,6 +506,7 @@ describe("runEmbeddedAttempt cache-ttl tracking after compaction", () => {
         messages: [],
         isCompacting: false,
         isStreaming: false,
+        setThinkingLevel: () => {},
         agent: {
           replaceMessages: (messages: unknown[]) => {
             session.messages = [...messages];
@@ -669,6 +670,7 @@ describe("runEmbeddedAttempt context engine sessionKey forwarding", () => {
         messages: [],
         isCompacting: false,
         isStreaming: false,
+        setThinkingLevel: () => {},
         agent: {
           replaceMessages: (messages: unknown[]) => {
             session.messages = [...messages];
