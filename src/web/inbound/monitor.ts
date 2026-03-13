@@ -411,8 +411,8 @@ export async function monitorWebInbox(options: {
 
       await maybeMarkInboundAsRead(inbound);
 
-      // If this is history/offline catch-up, mark read above but skip auto-reply.
-      if (upsert.type === "append") {
+      // Keep history/catch-up DMs from replaying through the agent on reconnect.
+      if (upsert.type === "append" && !inbound.group) {
         continue;
       }
 
