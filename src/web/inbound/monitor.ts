@@ -411,11 +411,6 @@ export async function monitorWebInbox(options: {
 
       await maybeMarkInboundAsRead(inbound);
 
-      // If this is history/offline catch-up, mark read above but skip auto-reply.
-      if (upsert.type === "append") {
-        continue;
-      }
-
       const enriched = await enrichInboundMessage(msg);
       if (!enriched) {
         continue;

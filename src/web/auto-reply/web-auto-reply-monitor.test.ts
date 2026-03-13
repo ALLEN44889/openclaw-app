@@ -270,6 +270,66 @@ describe("applyGroupGating", () => {
 
     expect(result.shouldProcess).toBe(false);
   });
+
+  it("respects account-scoped whatsapp group allowlist", () => {
+    const cfg = makeConfig({
+      channels: {
+        whatsapp: {
+          groupPolicy: "open",
+          groups: {
+            "*": { requireMention: false },
+          },
+          accounts: {
+            work: {
+              groupPolicy: "allowlist",
+              groups: {
+                "999@g.us": { requireMention: false },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const { result } = runGroupGating({
+      cfg,
+      msg: createGroupMessage({
+        accountId: "work",
+      }),
+    });
+
+    expect(result.shouldProcess).toBe(false);
+  });
+
+  it("respects account-scoped whatsapp requireMention defaults", () => {
+    const cfg = makeConfig({
+      channels: {
+        whatsapp: {
+          allowFrom: ["*"],
+          groups: {
+            "*": { requireMention: false },
+          },
+          accounts: {
+            work: {
+              groups: {
+                "*": { requireMention: true },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const { result } = runGroupGating({
+      cfg,
+      msg: createGroupMessage({
+        accountId: "work",
+        body: "no mention",
+      }),
+    });
+
+    expect(result.shouldProcess).toBe(false);
+  });
 });
 
 describe("buildInboundLine", () => {
