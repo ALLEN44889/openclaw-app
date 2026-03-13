@@ -54,14 +54,11 @@ function buildHeaders(token: string, data?: RequestData, tokenHeader: "Bot" | "B
 }
 
 function hasFilePayload(body: unknown): boolean {
+  const files = resolveFilePayload(body);
   return (
     typeof body === "object" &&
     body !== null &&
-    ("files" in body ||
-      ("data" in body &&
-        typeof body.data === "object" &&
-        body.data !== null &&
-        "files" in body.data))
+    files.length > 0
   );
 }
 

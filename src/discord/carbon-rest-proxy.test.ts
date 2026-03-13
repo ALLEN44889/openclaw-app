@@ -166,4 +166,26 @@ describe("carbon rest proxy", () => {
       expect.any(RateLimitError),
     );
   });
+
+  it("keeps empty files payloads on the JSON request path", async () => {
+    const { attachFetchToCarbonRequestClient } = await import("./carbon-rest-proxy.js");
+    const rest = new RequestClient("token-123");
+    proxyFetchMock.mockResolvedValue({
+      status: 200,
+      headers: new Headers(),
+      text: async () => JSON.stringify({ ok: true }),
+    } as Response);
+
+    attachFetchToCarbonRequestClient(rest, proxyFetchMock as unknown as typeof fetch);
+    await rest.put("/channels/123/messages", { body: { content: "hello", files: [] } });
+
+    expect(proxyFetchMock).toHaveBeenCalledWith(
+      "https://discord.com/api/v10/channels/123/messages",
+      expect.objectContaining({
+        body: JSON.stringify({ content: "hello", files: [] }),
+      }),
+    );
+    const headers = proxyFetchMock.mock.calls[0]?.[1]?.headers as Headers;
+    expect(headers.get("Content-Type")).toBe("application/json");
+  });
 });
