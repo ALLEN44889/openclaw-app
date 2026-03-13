@@ -1,0 +1,237 @@
+import {
+  DiscordError,
+  RateLimitError,
+  RequestClient,
+  type QueuedRequest,
+  type RequestData,
+} from "@buape/carbon";
+import { wrapFetchWithAbortSignal } from "../infra/fetch.js";
+import { makeProxyFetch } from "../infra/net/proxy-fetch.js";
+
+const carbonProxyFetchMarker = Symbol.for("openclaw.discord.carbon.proxyFetch");
+
+type CarbonRequestClientInternal = RequestClient & {
+  abortController: AbortController | null;
+  executeRequest: (request: QueuedRequest) => Promise<unknown>;
+  options: RequestClient["options"] & {
+    baseUrl: string;
+    tokenHeader?: "Bot" | "Bearer";
+    timeout?: number;
+  };
+  scheduleRateLimit: (routeKey: string, path: string, error: RateLimitError) => void;
+  token: string;
+  updateBucketFromHeaders: (routeKey: string, path: string, response: Response) => void;
+  waitForBucket: (routeKey: string) => Promise<void>;
+  [carbonProxyFetchMarker]?: typeof fetch;
+};
+
+function resolveRequestUrl(
+  baseUrl: string,
+  path: string,
+  query?: Record<string, string | number | boolean>,
+): string {
+  const queryString = query
+    ? `?${Object.entries(query)
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+        .join("&")}`
+    : "";
+  return `${baseUrl}${path}${queryString}`;
+}
+
+function buildHeaders(token: string, data?: RequestData, tokenHeader: "Bot" | "Bearer" = "Bot") {
+  const headers =
+    token === "webhook"
+      ? new Headers()
+      : new Headers({
+          Authorization: `${tokenHeader} ${token}`,
+        });
+  if (data?.headers) {
+    for (const [key, value] of Object.entries(data.headers)) {
+      headers.set(key, value);
+    }
+  }
+  return headers;
+}
+
+function hasFilePayload(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    ("files" in body ||
+      ("data" in body &&
+        typeof body.data === "object" &&
+        body.data !== null &&
+        "files" in body.data))
+  );
+}
+
+function resolveFilePayload(body: unknown): Array<{ data: BlobPart | Blob; name: string; description?: string }> {
+  if (typeof body !== "object" || body === null) {
+    return [];
+  }
+  if ("files" in body && Array.isArray(body.files)) {
+    return body.files as Array<{ data: BlobPart | Blob; name: string; description?: string }>;
+  }
+  if (
+    "data" in body &&
+    typeof body.data === "object" &&
+    body.data !== null &&
+    "files" in body.data &&
+    Array.isArray(body.data.files)
+  ) {
+    return body.data.files as Array<{ data: BlobPart | Blob; name: string; description?: string }>;
+  }
+  return [];
+}
+
+function buildBody(headers: Headers, data?: RequestData): BodyInit | undefined {
+  if (data?.body == null) {
+    return undefined;
+  }
+  if (hasFilePayload(data.body)) {
+    const payload: Record<string, unknown> & {
+      attachments: Array<{ id: number; filename: string; description?: string }>;
+    } =
+      typeof data.body === "string"
+        ? { content: data.body, attachments: [] }
+        : { ...(data.body as Record<string, unknown>), attachments: [] };
+    const formData = new FormData();
+    const files = resolveFilePayload(data.body);
+    for (const [index, file] of files.entries()) {
+      const blob = file.data instanceof Blob ? file.data : new Blob([file.data]);
+      formData.append(`files[${index}]`, blob, file.name);
+      payload.attachments.push({
+        id: index,
+        filename: file.name,
+        description: file.description,
+      });
+    }
+    formData.append("payload_json", JSON.stringify({ ...payload, files: undefined }));
+    return formData;
+  }
+  headers.set("Content-Type", "application/json");
+  return data.rawBody ? (data.body as BodyInit) : JSON.stringify(data.body);
+}
+
+async function parseResponseBody(response: Response): Promise<{ rawBody: string; parsedBody: unknown }> {
+  let rawBody = "";
+  try {
+    rawBody = await response.text();
+  } catch {
+    rawBody = "";
+  }
+  if (!rawBody) {
+    return { rawBody, parsedBody: undefined };
+  }
+  try {
+    return { rawBody, parsedBody: JSON.parse(rawBody) };
+  } catch {
+    return { rawBody, parsedBody: undefined };
+  }
+}
+
+function resolveRateLimitBody(response: Response, rawBody: string, parsedBody: unknown) {
+  if (
+    parsedBody &&
+    typeof parsedBody === "object" &&
+    "retry_after" in parsedBody &&
+    "message" in parsedBody
+  ) {
+    return parsedBody as { message: string; retry_after: number; global?: boolean };
+  }
+  const retryAfterHeader = response.headers.get("Retry-After");
+  return {
+    message: typeof parsedBody === "string" ? parsedBody : rawBody || "You are being rate limited.",
+    retry_after:
+      retryAfterHeader && !Number.isNaN(Number(retryAfterHeader)) ? Number(retryAfterHeader) : 1,
+    global: response.headers.get("X-RateLimit-Scope") === "global",
+  };
+}
+
+function resolveDiscordErrorBody(rawBody: string, parsedBody: unknown) {
+  if (parsedBody && typeof parsedBody === "object") {
+    return parsedBody as { message: string; code?: number };
+  }
+  return {
+    message: rawBody || "Discord API error",
+    code: 0,
+  };
+}
+
+export function attachFetchToCarbonRequestClient(
+  rest: RequestClient,
+  fetchImpl: typeof fetch,
+): RequestClient {
+  const client = rest as CarbonRequestClientInternal;
+  if (client[carbonProxyFetchMarker] === fetchImpl) {
+    return rest;
+  }
+
+  client.executeRequest = async function executeRequestWithFetch(request: QueuedRequest) {
+    const { method, path, data, query, routeKey } = request;
+    await client.waitForBucket(routeKey);
+    const url = resolveRequestUrl(client.options.baseUrl, path, query);
+    const headers = buildHeaders(client.token, data, client.options.tokenHeader);
+
+    client.abortController = new AbortController();
+    const body = buildBody(headers, data);
+    const timeoutMs =
+      typeof client.options.timeout === "number" && client.options.timeout > 0
+        ? client.options.timeout
+        : undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    if (timeoutMs !== undefined) {
+      timeoutId = setTimeout(() => client.abortController?.abort(), timeoutMs);
+    }
+
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method,
+        headers,
+        body,
+        signal: client.abortController.signal,
+      });
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    const { rawBody, parsedBody } = await parseResponseBody(response);
+    if (response.status === 429) {
+      const rateLimitError = new RateLimitError(
+        response,
+        resolveRateLimitBody(response, rawBody, parsedBody),
+      );
+      client.scheduleRateLimit(routeKey, path, rateLimitError);
+      throw rateLimitError;
+    }
+
+    client.updateBucketFromHeaders(routeKey, path, response);
+    if (response.status >= 400 && response.status < 600) {
+      throw new DiscordError(response, resolveDiscordErrorBody(rawBody, parsedBody));
+    }
+    if (parsedBody !== undefined) {
+      return parsedBody;
+    }
+    if (rawBody.length > 0) {
+      return rawBody;
+    }
+    return null;
+  };
+
+  client[carbonProxyFetchMarker] = fetchImpl;
+  return rest;
+}
+
+export function attachProxyToCarbonRequestClient(
+  rest: RequestClient,
+  proxyUrl: string | undefined,
+): RequestClient {
+  const proxy = proxyUrl?.trim();
+  if (!proxy) {
+    return rest;
+  }
+  return attachFetchToCarbonRequestClient(rest, wrapFetchWithAbortSignal(makeProxyFetch(proxy)));
+}
