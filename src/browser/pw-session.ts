@@ -384,13 +384,15 @@ async function connectBrowser(cdpUrl: string): Promise<ConnectedBrowser> {
           }
         };
         const connected: ConnectedBrowser = { browser, cdpUrl: normalized, onDisconnected };
-        cachedByCdpUrl.set(normalized, connected);
-        browser.on("disconnected", onDisconnected);
         observeBrowser(browser);
+        // Keep callers on connectingByCdpUrl until initial relay neutralization finishes so
+        // they do not observe a partially initialized cached browser connection.
         await maybeNeutralizeExtensionRelayPages({
           cdpUrl: normalized,
           pages: await getAllPages(browser),
         });
+        cachedByCdpUrl.set(normalized, connected);
+        browser.on("disconnected", onDisconnected);
         return connected;
       } catch (err) {
         lastErr = err;
