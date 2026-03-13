@@ -10,6 +10,8 @@ Docs: https://docs.openclaw.ai
 
 ### Fixes
 
+- **Inter-session Delivery**: deliver replies to bound external channels (e.g., Telegram) when sessions have `deliveryContext` configured, fixing silent delivery failures for inter-session messages. (#43703)
+- **Web/Clipboard**: add textarea-based fallback for clipboard API in insecure contexts (HTTP/Windows) where Clipboard API is unavailable, with proper cleanup in finally block. (#43703)
 - macOS/LaunchAgent install: tighten LaunchAgent directory and plist permissions during install so launchd bootstrap does not fail when the target home path or generated plist inherited group/world-writable modes.
 
 ## 2026.3.8
