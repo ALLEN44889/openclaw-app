@@ -4,10 +4,7 @@ import {
   resolveChannelGroupPolicy,
   resolveChannelGroupRequireMention,
 } from "../../../config/group-policy.js";
-import {
-  loadSessionStore,
-  resolveStorePath,
-} from "../../../config/sessions.js";
+import { loadSessionStore, resolveStorePath } from "../../../config/sessions.js";
 import { resolveWhatsAppAccount } from "../../accounts.js";
 
 export function resolveGroupPolicyFor(
