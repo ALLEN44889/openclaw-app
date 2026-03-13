@@ -8,6 +8,7 @@ import {
   loadSessionStore,
   resolveStorePath,
 } from "../../../config/sessions.js";
+import { resolveWhatsAppAccount } from "../../accounts.js";
 
 export function resolveGroupPolicyFor(
   cfg: ReturnType<typeof loadConfig>,
@@ -15,9 +16,7 @@ export function resolveGroupPolicyFor(
   accountId?: string,
 ) {
   const groupId = conversationId?.trim();
-  const whatsappCfg = cfg.channels?.whatsapp as
-    | { groupAllowFrom?: string[]; allowFrom?: string[] }
-    | undefined;
+  const whatsappCfg = resolveWhatsAppAccount({ cfg, accountId });
   const hasGroupAllowFrom = Boolean(
     whatsappCfg?.groupAllowFrom?.length || whatsappCfg?.allowFrom?.length,
   );

@@ -271,20 +271,15 @@ describe("applyGroupGating", () => {
     expect(result.shouldProcess).toBe(false);
   });
 
-  it("respects account-scoped whatsapp group allowlist", () => {
+  it("respects account-scoped whatsapp group allowlist bypass without explicit groups", () => {
     const cfg = makeConfig({
       channels: {
         whatsapp: {
           groupPolicy: "open",
-          groups: {
-            "*": { requireMention: false },
-          },
           accounts: {
             work: {
               groupPolicy: "allowlist",
-              groups: {
-                "999@g.us": { requireMention: false },
-              },
+              groupAllowFrom: ["+111"],
             },
           },
         },
@@ -295,10 +290,18 @@ describe("applyGroupGating", () => {
       cfg,
       msg: createGroupMessage({
         accountId: "work",
+        body: "following up",
+        selfJid: "15551234567@s.whatsapp.net",
+        selfE164: "+15551234567",
+        replyToId: "m0",
+        replyToBody: "bot said hi",
+        replyToSender: "+15551234567",
+        replyToSenderJid: "15551234567@s.whatsapp.net",
+        replyToSenderE164: "+15551234567",
       }),
     });
 
-    expect(result.shouldProcess).toBe(false);
+    expect(result.shouldProcess).toBe(true);
   });
 
   it("respects account-scoped whatsapp requireMention defaults", () => {

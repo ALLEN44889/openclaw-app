@@ -411,6 +411,11 @@ export async function monitorWebInbox(options: {
 
       await maybeMarkInboundAsRead(inbound);
 
+      // Keep history/catch-up DMs from replaying through the agent on reconnect.
+      if (upsert.type === "append" && !inbound.group) {
+        continue;
+      }
+
       const enriched = await enrichInboundMessage(msg);
       if (!enriched) {
         continue;
