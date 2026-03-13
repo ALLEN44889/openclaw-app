@@ -65,14 +65,12 @@ function buildHeaders(token: string, data?: RequestData, tokenHeader: "Bot" | "B
 
 function hasFilePayload(body: unknown): boolean {
   const files = resolveFilePayload(body);
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    files.length > 0
-  );
+  return typeof body === "object" && body !== null && files.length > 0;
 }
 
-function resolveFilePayload(body: unknown): Array<{ data: BlobPart | Blob; name: string; description?: string }> {
+function resolveFilePayload(
+  body: unknown,
+): Array<{ data: BlobPart | Blob; name: string; description?: string }> {
   if (typeof body !== "object" || body === null) {
     return [];
   }
@@ -179,7 +177,11 @@ export function attachFetchToCarbonRequestClient(
     const { method, path, data, query, routeKey } = request;
     await client.waitForBucket(routeKey);
     const url = resolveRequestUrl(client.options.baseUrl, path, query);
-    const headers = buildHeaders(getCarbonRequestClientToken(rest), data, client.options.tokenHeader);
+    const headers = buildHeaders(
+      getCarbonRequestClientToken(rest),
+      data,
+      client.options.tokenHeader,
+    );
 
     client.abortController = new AbortController();
     const body = buildBody(headers, data);
