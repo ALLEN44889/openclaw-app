@@ -10,20 +10,30 @@ import { makeProxyFetch } from "../infra/net/proxy-fetch.js";
 
 const carbonProxyFetchMarker = Symbol.for("openclaw.discord.carbon.proxyFetch");
 
-type CarbonRequestClientInternal = RequestClient & {
+type CarbonRequestClientRuntime = {
   abortController: AbortController | null;
   executeRequest: (request: QueuedRequest) => Promise<unknown>;
-  options: RequestClient["options"] & {
+  options: {
     baseUrl: string;
     tokenHeader?: "Bot" | "Bearer";
     timeout?: number;
   };
   scheduleRateLimit: (routeKey: string, path: string, error: RateLimitError) => void;
-  token: string;
   updateBucketFromHeaders: (routeKey: string, path: string, response: Response) => void;
   waitForBucket: (routeKey: string) => Promise<void>;
+};
+
+type CarbonRequestClientProxyMarker = {
   [carbonProxyFetchMarker]?: typeof fetch;
 };
+
+function getCarbonRequestClientRuntime(rest: RequestClient): CarbonRequestClientRuntime {
+  return rest as unknown as CarbonRequestClientRuntime;
+}
+
+function getCarbonRequestClientToken(rest: RequestClient): string {
+  return (rest as unknown as { token: string }).token;
+}
 
 function resolveRequestUrl(
   baseUrl: string,
@@ -134,7 +144,7 @@ function resolveRateLimitBody(response: Response, rawBody: string, parsedBody: u
     "retry_after" in parsedBody &&
     "message" in parsedBody
   ) {
-    return parsedBody as { message: string; retry_after: number; global?: boolean };
+    return parsedBody as { message: string; retry_after: number; global: boolean };
   }
   const retryAfterHeader = response.headers.get("Retry-After");
   return {
@@ -159,8 +169,9 @@ export function attachFetchToCarbonRequestClient(
   rest: RequestClient,
   fetchImpl: typeof fetch,
 ): RequestClient {
-  const client = rest as CarbonRequestClientInternal;
-  if (client[carbonProxyFetchMarker] === fetchImpl) {
+  const client = getCarbonRequestClientRuntime(rest);
+  const markedRest = rest as unknown as CarbonRequestClientProxyMarker;
+  if (markedRest[carbonProxyFetchMarker] === fetchImpl) {
     return rest;
   }
 
@@ -168,7 +179,7 @@ export function attachFetchToCarbonRequestClient(
     const { method, path, data, query, routeKey } = request;
     await client.waitForBucket(routeKey);
     const url = resolveRequestUrl(client.options.baseUrl, path, query);
-    const headers = buildHeaders(client.token, data, client.options.tokenHeader);
+    const headers = buildHeaders(getCarbonRequestClientToken(rest), data, client.options.tokenHeader);
 
     client.abortController = new AbortController();
     const body = buildBody(headers, data);
@@ -218,7 +229,7 @@ export function attachFetchToCarbonRequestClient(
     return null;
   };
 
-  client[carbonProxyFetchMarker] = fetchImpl;
+  markedRest[carbonProxyFetchMarker] = fetchImpl;
   return rest;
 }
 
