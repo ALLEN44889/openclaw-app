@@ -118,7 +118,9 @@ function buildBody(headers: Headers, data?: RequestData): BodyInit | undefined {
   return data.rawBody ? (data.body as BodyInit) : JSON.stringify(data.body);
 }
 
-async function parseResponseBody(response: Response): Promise<{ rawBody: string; parsedBody: unknown }> {
+async function parseResponseBody(
+  response: Response,
+): Promise<{ rawBody: string; parsedBody: unknown }> {
   let rawBody = "";
   try {
     rawBody = await response.text();
