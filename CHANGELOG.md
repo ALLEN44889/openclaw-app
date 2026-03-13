@@ -10,6 +10,8 @@ Docs: https://docs.openclaw.ai
 
 ### Fixes
 
+- **Security**: include `accountId` in session keys for channel/group peer kinds to prevent cross-tenant session key collisions and data leakage in multi-account deployments. (#43269)
+- **Gateway**: persist outbound messages to unified session transcript when `dmScope: main` is configured, with IDOR prevention and resource caps (10k chars, 25 media URLs). (#43269)
 - macOS/LaunchAgent install: tighten LaunchAgent directory and plist permissions during install so launchd bootstrap does not fail when the target home path or generated plist inherited group/world-writable modes.
 
 ## 2026.3.8
