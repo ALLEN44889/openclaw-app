@@ -377,13 +377,16 @@ async function connectBrowser(cdpUrl: string): Promise<ConnectedBrowser> {
         const browser = await withNoProxyForCdpUrl(endpoint, () =>
           chromium.connectOverCDP(endpoint, { timeout, headers }),
         );
+        let disconnectedBeforeCache = false;
         const onDisconnected = () => {
+          disconnectedBeforeCache = true;
           const current = cachedByCdpUrl.get(normalized);
           if (current?.browser === browser) {
             cachedByCdpUrl.delete(normalized);
           }
         };
         const connected: ConnectedBrowser = { browser, cdpUrl: normalized, onDisconnected };
+        browser.on("disconnected", onDisconnected);
         observeBrowser(browser);
         // Keep callers on connectingByCdpUrl until initial relay neutralization finishes so
         // they do not observe a partially initialized cached browser connection.
@@ -391,8 +394,13 @@ async function connectBrowser(cdpUrl: string): Promise<ConnectedBrowser> {
           cdpUrl: normalized,
           pages: await getAllPages(browser),
         });
+        if (disconnectedBeforeCache) {
+          if (typeof browser.off === "function") {
+            browser.off("disconnected", onDisconnected);
+          }
+          throw new Error("CDP browser disconnected during initial setup");
+        }
         cachedByCdpUrl.set(normalized, connected);
-        browser.on("disconnected", onDisconnected);
         return connected;
       } catch (err) {
         lastErr = err;
