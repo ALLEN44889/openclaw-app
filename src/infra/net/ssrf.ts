@@ -268,6 +268,7 @@ export type PinnedDispatcherPolicy =
   | {
       mode: "explicit-proxy";
       proxyUrl: string;
+      connect?: Record<string, unknown>;
       proxyTls?: Record<string, unknown>;
     };
 
@@ -370,13 +371,14 @@ export function createPinnedDispatcher(
   }
 
   const proxyUrl = policy.proxyUrl.trim();
-  if (!policy.proxyTls) {
-    return new ProxyAgent(proxyUrl);
-  }
-  return new ProxyAgent({
+  // CWE-918: Pass pinned lookup to ProxyAgent so the target hostname resolves
+  // to the pre-validated IP addresses, preventing DNS rebinding attacks.
+  const proxyOpts = {
     uri: proxyUrl,
-    proxyTls: { ...policy.proxyTls },
-  });
+    ...(policy.proxyTls ? { proxyTls: { ...policy.proxyTls } } : {}),
+    requestTls: withPinnedLookup(pinned.lookup, policy.connect),
+  } as unknown as ConstructorParameters<typeof ProxyAgent>[0];
+  return new ProxyAgent(proxyOpts);
 }
 
 export async function closeDispatcher(dispatcher?: Dispatcher | null): Promise<void> {
