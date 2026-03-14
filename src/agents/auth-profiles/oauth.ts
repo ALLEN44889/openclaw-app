@@ -7,6 +7,7 @@ import {
 import { loadConfig, type OpenClawConfig } from "../../config/config.js";
 import { coerceSecretRef } from "../../config/types.secrets.js";
 import { withFileLock } from "../../infra/file-lock.js";
+import { retryAsync } from "../../infra/retry.js";
 import { refreshQwenPortalCredentials } from "../../providers/qwen-portal-oauth.js";
 import { resolveSecretRefString, type SecretRefResolveCache } from "../../secrets/resolve.js";
 import { refreshChutesTokens } from "../chutes-oauth.js";
@@ -18,6 +19,36 @@ import { ensureAuthStoreFile, resolveAuthStorePath } from "./paths.js";
 import { suggestOAuthProfileIdForLegacyDefault } from "./repair.js";
 import { ensureAuthProfileStore, saveAuthProfileStore } from "./store.js";
 import type { AuthProfileStore } from "./types.js";
+
+const NON_TRANSIENT_OAUTH_ERRORS = [
+  "invalid_grant",
+  "invalid_client",
+  "invalid_scope",
+  "unauthorized_client",
+  "access_denied",
+];
+
+function isTransientOAuthError(err: unknown): boolean {
+  const status =
+    typeof (err as Record<string, unknown>)?.status === "number"
+      ? ((err as Record<string, unknown>).status as number)
+      : typeof (err as Record<string, unknown>)?.statusCode === "number"
+        ? ((err as Record<string, unknown>).statusCode as number)
+        : undefined;
+
+  // 4xx errors are non-transient, except 429 (rate limit)
+  if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) {
+    return false;
+  }
+
+  const message = err instanceof Error ? err.message : String(err);
+  const lower = message.toLowerCase();
+  if (NON_TRANSIENT_OAUTH_ERRORS.some((code) => lower.includes(code))) {
+    return false;
+  }
+
+  return true;
+}
 
 const OAUTH_PROVIDER_IDS = new Set<string>(getOAuthProviders().map((provider) => provider.id));
 
@@ -198,7 +229,19 @@ async function refreshOAuthTokenWithLock(params: {
               if (!oauthProvider) {
                 return null;
               }
-              return await getOAuthApiKey(oauthProvider, oauthCreds);
+              return await retryAsync(() => getOAuthApiKey(oauthProvider, oauthCreds), {
+                attempts: 3,
+                minDelayMs: 1000,
+                shouldRetry: isTransientOAuthError,
+                onRetry: (info) => {
+                  log.warn(
+                    `OAuth refresh attempt ${info.attempt}/${info.maxAttempts} failed, retrying in ${info.delayMs}ms`,
+                    {
+                      error: info.err instanceof Error ? info.err.message : String(info.err),
+                    },
+                  );
+                },
+              });
             })();
     if (!result) {
       return null;
