@@ -387,6 +387,62 @@ describe("dispatchCronDelivery — double-announce guard", () => {
     );
   });
 
+  it("bestEffort skips descendant wait and delivers immediately when subagents are active", async () => {
+    // Active descendants exist, but bestEffort=true → skip wait, deliver directly
+    vi.mocked(countActiveDescendantRuns).mockReturnValue(2);
+    vi.mocked(expectsSubagentFollowup).mockReturnValue(false);
+    vi.mocked(isLikelyInterimCronMessage).mockReturnValue(false);
+    vi.mocked(deliverOutboundPayloads).mockResolvedValue([{ ok: true } as never]);
+
+    const params = makeBaseParams({ synthesizedText: "Job done, subagents still running." });
+    params.deliveryBestEffort = true;
+
+    const state = await dispatchCronDelivery(params);
+
+    // Should NOT have waited for descendants
+    expect(waitForDescendantSubagentSummary).not.toHaveBeenCalled();
+    // Should have delivered despite active subagents
+    expect(state.delivered).toBe(true);
+    expect(state.deliveryAttempted).toBe(true);
+    expect(deliverOutboundPayloads).toHaveBeenCalledTimes(1);
+  });
+
+  it("bestEffort does not suppress delivery when active subagents remain after wait", async () => {
+    // Even if expectedSubagentFollowup would normally trigger, bestEffort skips it
+    vi.mocked(countActiveDescendantRuns).mockReturnValue(3);
+    vi.mocked(expectsSubagentFollowup).mockReturnValue(true);
+    vi.mocked(isLikelyInterimCronMessage).mockReturnValue(false);
+    vi.mocked(deliverOutboundPayloads).mockResolvedValue([{ ok: true } as never]);
+
+    const params = makeBaseParams({ synthesizedText: "Report complete." });
+    params.deliveryBestEffort = true;
+
+    const state = await dispatchCronDelivery(params);
+
+    expect(waitForDescendantSubagentSummary).not.toHaveBeenCalled();
+    expect(state.delivered).toBe(true);
+    expect(state.result).toBeUndefined();
+    expect(deliverOutboundPayloads).toHaveBeenCalledTimes(1);
+  });
+
+  it("non-bestEffort still waits for descendants and suppresses delivery", async () => {
+    // Verify the existing non-bestEffort path is unchanged
+    vi.mocked(countActiveDescendantRuns).mockReturnValue(2);
+    vi.mocked(waitForDescendantSubagentSummary).mockResolvedValue(undefined);
+    vi.mocked(readDescendantSubagentFallbackReply).mockResolvedValue(undefined);
+
+    const params = makeBaseParams({ synthesizedText: "on it" });
+    params.deliveryBestEffort = false;
+
+    const state = await dispatchCronDelivery(params);
+
+    // Should have waited for descendants
+    expect(waitForDescendantSubagentSummary).toHaveBeenCalled();
+    // Should NOT have delivered (active subagents suppress delivery)
+    expect(state.deliveryAttempted).toBe(true);
+    expect(deliverOutboundPayloads).not.toHaveBeenCalled();
+  });
+
   it("transient retry delivers exactly once with skipQueue on both attempts", async () => {
     vi.mocked(countActiveDescendantRuns).mockReturnValue(0);
     vi.mocked(isLikelyInterimCronMessage).mockReturnValue(false);
