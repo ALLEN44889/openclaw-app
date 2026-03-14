@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   pruneExpiredPending,
@@ -6,16 +7,13 @@ import {
 } from "./pairing-files.js";
 
 describe("pairing file helpers", () => {
-  it.runIf(process.platform !== "win32")(
-    "resolves pairing file paths from explicit base dirs",
-    () => {
-      expect(resolvePairingPaths("/tmp/openclaw-state", "devices")).toEqual({
-        dir: "/tmp/openclaw-state/devices",
-        pendingPath: "/tmp/openclaw-state/devices/pending.json",
-        pairedPath: "/tmp/openclaw-state/devices/paired.json",
-      });
-    },
-  );
+  it("resolves pairing file paths from explicit base dirs", () => {
+    expect(resolvePairingPaths("/tmp/openclaw-state", "devices")).toEqual({
+      dir: path.join("/tmp/openclaw-state", "devices"),
+      pendingPath: path.join("/tmp/openclaw-state", "devices", "pending.json"),
+      pairedPath: path.join("/tmp/openclaw-state", "devices", "paired.json"),
+    });
+  });
 
   it("prunes only entries older than the ttl", () => {
     const pendingById = {
