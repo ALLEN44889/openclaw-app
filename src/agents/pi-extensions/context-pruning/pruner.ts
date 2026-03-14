@@ -8,6 +8,19 @@ const CHARS_PER_TOKEN_ESTIMATE = 4;
 const IMAGE_CHAR_ESTIMATE = 8_000;
 const PRUNED_CONTEXT_IMAGE_MARKER = "[image removed during context pruning]";
 
+/**
+ * Returns true when a content block is a thinking or redacted_thinking block.
+ * These must never be pruned — Anthropic's API rejects requests when thinking
+ * blocks in an assistant turn are modified or removed.
+ */
+function isThinkingBlock(block: unknown): boolean {
+  if (!block || typeof block !== "object") {
+    return false;
+  }
+  const type = (block as { type?: unknown }).type;
+  return type === "thinking" || type === "redacted_thinking";
+}
+
 function asText(text: string): TextContent {
   return { type: "text", text };
 }
@@ -205,6 +218,8 @@ function softTrimToolResultMessage(params: {
   settings: EffectiveContextPruningSettings;
 }): ToolResultMessage | null {
   const { msg, settings } = params;
+  // Preserve thinking/redacted_thinking blocks — Anthropic rejects modified thinking blocks.
+  const preserved = (msg.content as unknown[]).filter(isThinkingBlock) as typeof msg.content;
   const hasImages = hasImageBlocks(msg.content);
   const parts = hasImages
     ? collectPrunableToolResultSegments(msg.content)
@@ -214,7 +229,7 @@ function softTrimToolResultMessage(params: {
     if (!hasImages) {
       return null;
     }
-    return { ...msg, content: [asText(parts.join("\n"))] };
+    return { ...msg, content: [...preserved, asText(parts.join("\n"))] };
   }
 
   const headChars = Math.max(0, settings.softTrim.headChars);
@@ -223,7 +238,7 @@ function softTrimToolResultMessage(params: {
     if (!hasImages) {
       return null;
     }
-    return { ...msg, content: [asText(parts.join("\n"))] };
+    return { ...msg, content: [...preserved, asText(parts.join("\n"))] };
   }
 
   const head = takeHeadFromJoinedText(parts, headChars);
@@ -236,7 +251,7 @@ ${tail}`;
 
 [Tool result trimmed: kept first ${headChars} chars and last ${tailChars} chars of ${rawLen} chars.]`;
 
-  return { ...msg, content: [asText(trimmed + note)] };
+  return { ...msg, content: [...preserved, asText(trimmed + note)] };
 }
 
 export function pruneContextMessages(params: {
@@ -343,9 +358,11 @@ export function pruneContextMessages(params: {
     }
 
     const beforeChars = estimateMessageChars(msg);
+    // Preserve thinking/redacted_thinking blocks — Anthropic rejects modified thinking blocks.
+    const thinking = (msg.content as unknown[]).filter(isThinkingBlock) as typeof msg.content;
     const cleared: ToolResultMessage = {
       ...msg,
-      content: [asText(settings.hardClear.placeholder)],
+      content: [...thinking, asText(settings.hardClear.placeholder)],
     };
     if (!next) {
       next = messages.slice();
