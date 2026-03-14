@@ -104,6 +104,45 @@ describe("discoverOpenClawPlugins", () => {
     );
   });
 
+  it.runIf(process.platform !== "win32")("discovers symlinked plugin directories", async () => {
+    const stateDir = makeTempDir();
+    const globalExt = path.join(stateDir, "extensions");
+    mkdirSafe(globalExt);
+
+    const realPluginDir = path.join(stateDir, "real-plugin");
+    mkdirSafe(realPluginDir);
+    fs.writeFileSync(
+      path.join(realPluginDir, "index.ts"),
+      "export default function () {}",
+      "utf-8",
+    );
+
+    try {
+      fs.symlinkSync(realPluginDir, path.join(globalExt, "my-plugin"), "dir");
+    } catch {
+      return;
+    }
+
+    const { candidates } = await discoverWithStateDir(stateDir, {});
+    expect(candidates.some((c) => c.idHint === "my-plugin")).toBe(true);
+  });
+
+  it.runIf(process.platform !== "win32")("skips broken symlinks without error", async () => {
+    const stateDir = makeTempDir();
+    const globalExt = path.join(stateDir, "extensions");
+    mkdirSafe(globalExt);
+
+    try {
+      fs.symlinkSync("/nonexistent/target", path.join(globalExt, "broken-link"), "dir");
+    } catch {
+      return;
+    }
+
+    const { candidates, diagnostics } = await discoverWithStateDir(stateDir, {});
+    expect(candidates).toHaveLength(0);
+    expect(diagnostics.some((d) => d.level === "error")).toBe(false);
+  });
+
   it("ignores backup and disabled plugin directories in scanned roots", async () => {
     const stateDir = makeTempDir();
     const globalExt = path.join(stateDir, "extensions");
