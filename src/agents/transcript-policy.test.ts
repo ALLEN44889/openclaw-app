@@ -169,4 +169,45 @@ describe("resolveTranscriptPolicy", () => {
       includeCamelCase: true,
     });
   });
+
+  it("drops thinking blocks for non-Anthropic providers", () => {
+    const geminiPolicy = resolveTranscriptPolicy({
+      provider: "google",
+      modelId: "gemini-3-flash",
+      modelApi: "google-generative-ai",
+    });
+    expect(geminiPolicy.dropThinkingBlocks).toBe(true);
+
+    const openaiPolicy = resolveTranscriptPolicy({
+      provider: "openai",
+      modelId: "gpt-5.2",
+      modelApi: "openai-responses",
+    });
+    expect(openaiPolicy.dropThinkingBlocks).toBe(true);
+
+    const openrouterPolicy = resolveTranscriptPolicy({
+      provider: "openrouter",
+      modelId: "google/gemini-3-flash-preview",
+      modelApi: "openai-completions",
+    });
+    expect(openrouterPolicy.dropThinkingBlocks).toBe(true);
+  });
+
+  it("drops thinking blocks for Anthropic Claude models (stale signature protection)", () => {
+    const policy = resolveTranscriptPolicy({
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+      modelApi: "anthropic-messages",
+    });
+    expect(policy.dropThinkingBlocks).toBe(true);
+  });
+
+  it("does not drop thinking blocks for Anthropic non-Claude models", () => {
+    const policy = resolveTranscriptPolicy({
+      provider: "anthropic",
+      modelId: "future-model-x",
+      modelApi: "anthropic-messages",
+    });
+    expect(policy.dropThinkingBlocks).toBe(false);
+  });
 });

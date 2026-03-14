@@ -80,10 +80,11 @@ export function resolveTranscriptPolicy(params: {
     });
   const requiresOpenAiCompatibleToolIdSanitization = params.modelApi === "openai-completions";
 
-  // Anthropic Claude endpoints can reject replayed `thinking` blocks unless the
-  // original signatures are preserved byte-for-byte. Drop them at send-time to
-  // keep persisted sessions usable across follow-up turns.
-  const dropThinkingBlocks = shouldDropThinkingBlocksForModel({ provider, modelId });
+  // Non-Anthropic providers do not understand `thinking` content blocks at all,
+  // so always drop them. For Anthropic, still drop when model hints match
+  // (stale signatures cause rejection on replay).
+  const dropThinkingBlocks =
+    !isAnthropic || shouldDropThinkingBlocksForModel({ provider, modelId });
 
   const needsNonImageSanitize =
     isGoogle || isAnthropic || isMistral || shouldSanitizeGeminiThoughtSignaturesForProvider;
