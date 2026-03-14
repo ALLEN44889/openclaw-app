@@ -118,7 +118,7 @@ function mapZodIssueToConfigIssue(issue: unknown): ConfigValidationIssue {
   const record = toIssueRecord(issue);
   const path = Array.isArray(record?.path)
     ? record.path
-        .filter((segment): segment is string | number => {
+        .filter((segment) => {
           const segmentType = typeof segment;
           return segmentType === "string" || segmentType === "number";
         })
@@ -139,18 +139,18 @@ function mapZodIssueToConfigIssue(issue: unknown): ConfigValidationIssue {
   };
 }
 
-function isWorkspaceAvatarPath(value: string, workspaceDir: string): boolean {
+function isWorkspaceAvatarPath(value, workspaceDir) {
   const workspaceRoot = path.resolve(workspaceDir);
   const resolved = path.resolve(workspaceRoot, value);
   return isPathWithinRoot(workspaceRoot, resolved);
 }
 
-function validateIdentityAvatar(config: OpenClawConfig): ConfigValidationIssue[] {
+function validateIdentityAvatar(config) {
   const agents = config.agents?.list;
   if (!Array.isArray(agents) || agents.length === 0) {
     return [];
   }
-  const issues: ConfigValidationIssue[] = [];
+  const issues = [];
   for (const [index, entry] of agents.entries()) {
     if (!entry || typeof entry !== "object") {
       continue;
@@ -195,7 +195,7 @@ function validateIdentityAvatar(config: OpenClawConfig): ConfigValidationIssue[]
   return issues;
 }
 
-function validateGatewayTailscaleBind(config: OpenClawConfig): ConfigValidationIssue[] {
+function validateGatewayTailscaleBind(config) {
   const tailscaleMode = config.gateway?.tailscale?.mode ?? "off";
   if (tailscaleMode !== "serve" && tailscaleMode !== "funnel") {
     return [];
@@ -222,13 +222,89 @@ function validateGatewayTailscaleBind(config: OpenClawConfig): ConfigValidationI
   ];
 }
 
-/**
- * Validates config without applying runtime defaults.
- * Use this when you need the raw validated config (e.g., for writing back to file).
- */
+type TolerantBaseResult =
+  | { ok: true; config: OpenClawConfig; unknownKeyWarnings: ConfigValidationIssue[] }
+  | { ok: false; issues: ConfigValidationIssue[]; unknownKeyWarnings: ConfigValidationIssue[] };
+
+function validateConfigObjectTolerantBase(
+  raw,
+  applyDefaults
+) {
+  const legacyIssues = findLegacyConfigIssues(raw);
+  if (legacyIssues.length > 0) {
+    return {
+      ok: false,
+      issues: legacyIssues.map((iss) => ({ path: iss.path, message: iss.message })),
+      unknownKeyWarnings: [],
+    };
+  }
+
+  const validated = OpenClawSchema.safeParse(raw);
+
+  if (validated.success) {
+    const cfg = applyDefaults
+      ? applyModelDefaults(
+          applyAgentDefaults(applySessionDefaults(validated.data))
+        )
+      : (validated.data);
+    return { ok: true, config: cfg, unknownKeyWarnings: [] };
+  }
+
+  const unknownKeyIssues = validated.error.issues.filter(
+    (issue) => issue.code === "unrecognized_keys",
+  );
+  const realErrors = validated.error.issues.filter((issue) => issue.code !== "unrecognized_keys");
+
+  if (realErrors.length > 0) {
+    return {
+      ok: false,
+      issues: realErrors.map((issue) => mapZodIssueToConfigIssue(issue)),
+      unknownKeyWarnings: unknownKeyIssues.map((issue) => mapZodIssueToConfigIssue(issue)),
+    };
+  }
+
+  const passResult = OpenClawSchema.strip().safeParse(raw);
+  if (!passResult.success) {
+    return {
+      ok: false,
+      issues: passResult.error.issues.map((issue) => mapZodIssueToConfigIssue(issue)),
+      unknownKeyWarnings: [],
+    };
+  }
+
+  const warnings = unknownKeyIssues.map((issue) => mapZodIssueToConfigIssue(issue));
+
+  const duplicates = findDuplicateAgentDirs(passResult.data);
+  if (duplicates.length > 0) {
+    return {
+      ok: false,
+      issues: [{ path: "agents.list", message: formatDuplicateAgentDirError(duplicates) }],
+      unknownKeyWarnings: warnings,
+    };
+  }
+
+  const avatarIssues = validateIdentityAvatar(passResult.data);
+  if (avatarIssues.length > 0) {
+    return { ok: false, issues: avatarIssues, unknownKeyWarnings: warnings };
+  }
+
+  const tailscaleIssues = validateGatewayTailscaleBind(passResult.data);
+  if (tailscaleIssues.length > 0) {
+    return { ok: false, issues: tailscaleIssues, unknownKeyWarnings: warnings };
+  }
+
+  const cfg = applyDefaults
+    ? applyModelDefaults(
+        applyAgentDefaults(applySessionDefaults(passResult.data))
+      )
+    : (passResult.data);
+
+  return { ok: true, config: cfg, unknownKeyWarnings: warnings };
+}
+
 export function validateConfigObjectRaw(
-  raw: unknown,
-): { ok: true; config: OpenClawConfig } | { ok: false; issues: ConfigValidationIssue[] } {
+  raw
+) {
   const legacyIssues = findLegacyConfigIssues(raw);
   if (legacyIssues.length > 0) {
     return {
@@ -246,7 +322,7 @@ export function validateConfigObjectRaw(
       issues: validated.error.issues.map((issue) => mapZodIssueToConfigIssue(issue)),
     };
   }
-  const duplicates = findDuplicateAgentDirs(validated.data as OpenClawConfig);
+  const duplicates = findDuplicateAgentDirs(validated.data);
   if (duplicates.length > 0) {
     return {
       ok: false,
@@ -258,23 +334,23 @@ export function validateConfigObjectRaw(
       ],
     };
   }
-  const avatarIssues = validateIdentityAvatar(validated.data as OpenClawConfig);
+  const avatarIssues = validateIdentityAvatar(validated.data);
   if (avatarIssues.length > 0) {
     return { ok: false, issues: avatarIssues };
   }
-  const gatewayTailscaleBindIssues = validateGatewayTailscaleBind(validated.data as OpenClawConfig);
+  const gatewayTailscaleBindIssues = validateGatewayTailscaleBind(validated.data);
   if (gatewayTailscaleBindIssues.length > 0) {
     return { ok: false, issues: gatewayTailscaleBindIssues };
   }
   return {
     ok: true,
-    config: validated.data as OpenClawConfig,
+    config: validated.data,
   };
 }
 
 export function validateConfigObject(
-  raw: unknown,
-): { ok: true; config: OpenClawConfig } | { ok: false; issues: ConfigValidationIssue[] } {
+  raw
+) {
   const result = validateConfigObjectRaw(raw);
   if (!result.ok) {
     return result;
@@ -285,48 +361,54 @@ export function validateConfigObject(
   };
 }
 
-type ValidateConfigWithPluginsResult =
-  | {
-      ok: true;
-      config: OpenClawConfig;
-      warnings: ConfigValidationIssue[];
-    }
-  | {
-      ok: false;
-      issues: ConfigValidationIssue[];
-      warnings: ConfigValidationIssue[];
-    };
-
 export function validateConfigObjectWithPlugins(
-  raw: unknown,
-  params?: { env?: NodeJS.ProcessEnv },
-): ValidateConfigWithPluginsResult {
+  raw,
+  params
+) {
   return validateConfigObjectWithPluginsBase(raw, { applyDefaults: true, env: params?.env });
 }
 
 export function validateConfigObjectRawWithPlugins(
-  raw: unknown,
-  params?: { env?: NodeJS.ProcessEnv },
-): ValidateConfigWithPluginsResult {
+  raw,
+  params
+) {
   return validateConfigObjectWithPluginsBase(raw, { applyDefaults: false, env: params?.env });
 }
 
+export function validateConfigObjectTolerantWithPlugins(
+  raw,
+  params
+) {
+  return validateConfigObjectWithPluginsBase(raw, {
+    applyDefaults: true,
+    env: params?.env,
+    tolerant: true,
+  });
+}
+
 function validateConfigObjectWithPluginsBase(
-  raw: unknown,
-  opts: { applyDefaults: boolean; env?: NodeJS.ProcessEnv },
-): ValidateConfigWithPluginsResult {
-  const base = opts.applyDefaults ? validateConfigObject(raw) : validateConfigObjectRaw(raw);
+  raw,
+  opts
+) {
+  const base = opts.tolerant
+    ? validateConfigObjectTolerantBase(raw, opts.applyDefaults)
+    : opts.applyDefaults
+      ? validateConfigObject(raw)
+      : validateConfigObjectRaw(raw);
   if (!base.ok) {
-    return { ok: false, issues: base.issues, warnings: [] };
+    const tolerantBase = "unknownKeyWarnings" in base ? (base) : null;
+    const earlyWarnings = tolerantBase?.unknownKeyWarnings ?? [];
+    return { ok: false, issues: base.issues, warnings: earlyWarnings };
   }
 
   const config = base.config;
-  const issues: ConfigValidationIssue[] = [];
-  const warnings: ConfigValidationIssue[] = [];
+  const issues = [];
+  const warnings =
+    "unknownKeyWarnings" in base ? [...base.unknownKeyWarnings] : [];
   const hasExplicitPluginsConfig =
     isRecord(raw) && Object.prototype.hasOwnProperty.call(raw, "plugins");
 
-  const resolvePluginConfigIssuePath = (pluginId: string, errorPath: string): string => {
+  const resolvePluginConfigIssuePath = (pluginId, errorPath) => {
     const base = `plugins.entries.${pluginId}.config`;
     if (!errorPath || errorPath === "<root>") {
       return base;
@@ -340,9 +422,9 @@ function validateConfigObjectWithPluginsBase(
     normalizedPlugins?: ReturnType<typeof normalizePluginsConfig>;
   };
 
-  let registryInfo: RegistryInfo | null = null;
+  let registryInfo = null;
 
-  const ensureRegistry = (): RegistryInfo => {
+  const ensureRegistry = () => {
     if (registryInfo) {
       return registryInfo;
     }
@@ -372,7 +454,7 @@ function validateConfigObjectWithPluginsBase(
     return registryInfo;
   };
 
-  const ensureKnownIds = (): Set<string> => {
+  const ensureKnownIds = () => {
     const info = ensureRegistry();
     if (!info.knownIds) {
       info.knownIds = new Set(info.registry.plugins.map((record) => record.id));
@@ -380,7 +462,7 @@ function validateConfigObjectWithPluginsBase(
     return info.knownIds;
   };
 
-  const ensureNormalizedPlugins = (): ReturnType<typeof normalizePluginsConfig> => {
+  const ensureNormalizedPlugins = () => {
     const info = ensureRegistry();
     if (!info.normalizedPlugins) {
       info.normalizedPlugins = normalizePluginsConfig(config.plugins);
@@ -388,7 +470,7 @@ function validateConfigObjectWithPluginsBase(
     return info.normalizedPlugins;
   };
 
-  const allowedChannels = new Set<string>(["defaults", "modelByChannel", ...CHANNEL_IDS]);
+  const allowedChannels = new Set(["defaults", "modelByChannel", ...CHANNEL_IDS]);
 
   if (config.channels && isRecord(config.channels)) {
     for (const key of Object.keys(config.channels)) {
@@ -413,12 +495,12 @@ function validateConfigObjectWithPluginsBase(
     }
   }
 
-  const heartbeatChannelIds = new Set<string>();
+  const heartbeatChannelIds = new Set();
   for (const channelId of CHANNEL_IDS) {
     heartbeatChannelIds.add(channelId.toLowerCase());
   }
 
-  const validateHeartbeatTarget = (target: string | undefined, path: string) => {
+  const validateHeartbeatTarget = (target, path) => {
     if (typeof target !== "string") {
       return;
     }
@@ -472,9 +554,9 @@ function validateConfigObjectWithPluginsBase(
   const knownIds = ensureKnownIds();
   const normalizedPlugins = ensureNormalizedPlugins();
   const pushMissingPluginIssue = (
-    path: string,
-    pluginId: string,
-    opts?: { warnOnly?: boolean },
+    path,
+    pluginId,
+    opts
   ) => {
     if (LEGACY_REMOVED_PLUGIN_IDS.has(pluginId)) {
       warnings.push({
@@ -502,7 +584,6 @@ function validateConfigObjectWithPluginsBase(
   if (entries && isRecord(entries)) {
     for (const pluginId of Object.keys(entries)) {
       if (!knownIds.has(pluginId)) {
-        // Keep gateway startup resilient when plugins are removed/renamed across upgrades.
         pushMissingPluginIssue(`plugins.entries.${pluginId}`, pluginId, { warnOnly: true });
       }
     }
@@ -533,8 +614,8 @@ function validateConfigObjectWithPluginsBase(
     pushMissingPluginIssue("plugins.slots.memory", memorySlot);
   }
 
-  let selectedMemoryPluginId: string | null = null;
-  const seenPlugins = new Set<string>();
+  let selectedMemoryPluginId = null;
+  const seenPlugins = new Set();
   for (const record of registry.plugins) {
     const pluginId = record.id;
     if (seenPlugins.has(pluginId)) {
