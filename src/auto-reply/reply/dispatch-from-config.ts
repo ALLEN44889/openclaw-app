@@ -215,6 +215,30 @@ export async function dispatchReplyFromConfig(params: {
     );
   }
 
+  // Run before_dispatch hook (blocking) — lets plugins modify or cancel before dispatch
+  if (hookRunner?.hasHooks("before_dispatch")) {
+    const dispatchResult = await hookRunner.runBeforeDispatch(
+      {
+        from: hookContext.from,
+        content: hookContext.content,
+        timestamp: hookContext.timestamp,
+        metadata: {
+          provider: hookContext.provider,
+          surface: hookContext.surface,
+          threadId: hookContext.threadId,
+        },
+      },
+      toPluginMessageContext(hookContext),
+    );
+    if (dispatchResult?.cancel) {
+      logVerbose("dispatch-from-config: before_dispatch hook cancelled dispatch");
+      return { queuedFinal: false, counts: dispatcher.getQueuedCounts() };
+    }
+    if (dispatchResult?.content != null) {
+      ctx.Body = dispatchResult.content;
+    }
+  }
+
   // Check if we should route replies to originating channel instead of dispatcher.
   // Only route when the originating channel is DIFFERENT from the current surface.
   // This handles cross-provider routing (e.g., message from Telegram being processed
