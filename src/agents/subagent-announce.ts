@@ -743,6 +743,7 @@ async function sendSubagentAnnounceDirectly(params: {
   internalEvents?: AgentInternalEvent[];
   expectsCompletionMessage: boolean;
   bestEffortDeliver?: boolean;
+  disableMessageTool?: boolean;
   directIdempotencyKey: string;
   completionDirectOrigin?: DeliveryContext;
   directOrigin?: DeliveryContext;
@@ -820,6 +821,7 @@ async function sendSubagentAnnounceDirectly(params: {
               sourceChannel: params.sourceChannel ?? INTERNAL_MESSAGE_CHANNEL,
               sourceTool: params.sourceTool ?? "subagent_announce",
             },
+            disableMessageTool: params.disableMessageTool,
             idempotencyKey: params.directIdempotencyKey,
           },
           expectFinal: true,
@@ -857,6 +859,7 @@ async function deliverSubagentAnnouncement(params: {
   requesterIsSubagent: boolean;
   expectsCompletionMessage: boolean;
   bestEffortDeliver?: boolean;
+  disableMessageTool?: boolean;
   directIdempotencyKey: string;
   signal?: AbortSignal;
 }): Promise<SubagentAnnounceDeliveryResult> {
@@ -892,6 +895,7 @@ async function deliverSubagentAnnouncement(params: {
         expectsCompletionMessage: params.expectsCompletionMessage,
         signal: params.signal,
         bestEffortDeliver: params.bestEffortDeliver,
+        disableMessageTool: params.disableMessageTool,
       }),
   });
 }
@@ -1451,6 +1455,7 @@ export async function runSubagentAnnounceFlow(params: {
       requesterIsSubagent,
       expectsCompletionMessage: expectsCompletionMessage,
       bestEffortDeliver: params.bestEffortDeliver,
+      disableMessageTool: true,
       directIdempotencyKey,
       signal: params.signal,
     });
