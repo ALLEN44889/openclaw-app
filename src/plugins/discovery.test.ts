@@ -134,6 +134,31 @@ describe("discoverOpenClawPlugins", () => {
     expect(ids).not.toContain("discord.bak");
   });
 
+  it("ignores node_modules, .git, dist, and other heavy directories in scanned roots", async () => {
+    const stateDir = makeTempDir();
+    const globalExt = path.join(stateDir, "extensions");
+    mkdirSafe(globalExt);
+
+    const heavyDirs = ["node_modules", ".git", "dist", ".venv", "venv", "__pycache__", "build"];
+    for (const name of heavyDirs) {
+      const dir = path.join(globalExt, name);
+      mkdirSafe(dir);
+      fs.writeFileSync(path.join(dir, "index.ts"), "export default function () {}", "utf-8");
+    }
+
+    const liveDir = path.join(globalExt, "live-plugin");
+    mkdirSafe(liveDir);
+    fs.writeFileSync(path.join(liveDir, "index.ts"), "export default function () {}", "utf-8");
+
+    const { candidates } = await discoverWithStateDir(stateDir, {});
+
+    const ids = candidates.map((candidate) => candidate.idHint);
+    expect(ids).toContain("live-plugin");
+    for (const name of heavyDirs) {
+      expect(ids).not.toContain(name);
+    }
+  });
+
   it("loads package extension packs", async () => {
     const stateDir = makeTempDir();
     const globalExt = path.join(stateDir, "extensions", "pack");

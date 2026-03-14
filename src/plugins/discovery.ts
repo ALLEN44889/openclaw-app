@@ -279,9 +279,30 @@ function isExtensionFile(filePath: string): boolean {
   return !filePath.endsWith(".d.ts");
 }
 
+const IGNORED_DISCOVERY_DIRS = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".mypy_cache",
+  ".pytest_cache",
+  "build",
+  ".cache",
+  "browser_data",
+  ".next",
+  ".nuxt",
+  "coverage",
+  ".turbo",
+]);
+
 function shouldIgnoreScannedDirectory(dirName: string): boolean {
   const normalized = dirName.trim().toLowerCase();
   if (!normalized) {
+    return true;
+  }
+  if (IGNORED_DISCOVERY_DIRS.has(normalized)) {
     return true;
   }
   if (normalized.endsWith(".bak")) {
