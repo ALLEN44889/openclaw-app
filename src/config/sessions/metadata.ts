@@ -3,6 +3,7 @@ import { normalizeChatType } from "../../channels/chat-type.js";
 import { resolveConversationLabel } from "../../channels/conversation-label.js";
 import { getChannelDock } from "../../channels/dock.js";
 import { normalizeChannelId } from "../../channels/plugins/index.js";
+import { parseSessionLabel } from "../../sessions/session-label.js";
 import { normalizeMessageChannel } from "../../utils/message-channel.js";
 import { buildGroupDisplayName, resolveGroupSessionKey } from "./group.js";
 import type { GroupKeyResolution, SessionEntry, SessionOrigin } from "./types.js";
@@ -98,6 +99,8 @@ export function deriveGroupSessionPatch(params: {
   sessionKey: string;
   existing?: SessionEntry;
   groupResolution?: GroupKeyResolution | null;
+  /** Return true when `label` is already assigned to a *different* session. */
+  isLabelTaken?: (label: string) => boolean;
 }): Partial<SessionEntry> | null {
   const resolution = params.groupResolution ?? resolveGroupSessionKey(params.ctx);
   if (!resolution?.channel) {
@@ -147,6 +150,28 @@ export function deriveGroupSessionPatch(params: {
     patch.displayName = displayName;
   }
 
+  // Auto-label group/channel sessions with a human-friendly name when no
+  // explicit label has been set yet.  This surfaces the channel or group
+  // subject in dashboard label columns (e.g. "#config" or "My Group Chat").
+  //
+  // Limitations:
+  //  - If a user explicitly clears a label (`sessions.patch` with `label: null`),
+  //    `existing.label` becomes falsy and the auto-label will be re-assigned on
+  //    the next group metadata update.  A `labelAutoSet` flag on SessionEntry
+  //    would solve this but is out of scope for the initial implementation.
+  //  - Auto-set labels are not refreshed when a channel is renamed; the label
+  //    reflects the channel name at the time of first assignment.
+  if (!params.existing?.label) {
+    const autoLabel =
+      nextGroupChannel ?? params.existing?.groupChannel ?? nextSubject ?? params.existing?.subject;
+    if (autoLabel) {
+      const parsed = parseSessionLabel(autoLabel);
+      if (parsed.ok && !params.isLabelTaken?.(parsed.label)) {
+        patch.label = parsed.label;
+      }
+    }
+  }
+
   return patch;
 }
 
@@ -155,6 +180,8 @@ export function deriveSessionMetaPatch(params: {
   sessionKey: string;
   existing?: SessionEntry;
   groupResolution?: GroupKeyResolution | null;
+  /** Return true when `label` is already assigned to a *different* session. */
+  isLabelTaken?: (label: string) => boolean;
 }): Partial<SessionEntry> | null {
   const groupPatch = deriveGroupSessionPatch(params);
   const origin = deriveSessionOrigin(params.ctx);

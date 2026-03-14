@@ -445,6 +445,10 @@ export async function initSessionState(params: {
     sessionKey,
     existing: sessionEntry,
     groupResolution,
+    isLabelTaken: (label) =>
+      Object.entries(sessionStore).some(
+        ([key, entry]) => key !== sessionKey && entry?.label === label,
+      ),
   });
   if (metaPatch) {
     sessionEntry = { ...sessionEntry, ...metaPatch };
