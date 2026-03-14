@@ -299,47 +299,50 @@ describe("sendMessageTelegram", () => {
     }
   });
 
-  it("uses direct local-path sends for loopback Local Bot API roots", async () => {
-    const chatId = "123";
-    const sendPhoto = vi.fn().mockResolvedValue({
-      message_id: 12,
-      chat: { id: chatId },
-    });
-    const api = { sendPhoto } as unknown as {
-      sendPhoto: typeof sendPhoto;
-    };
+  it.each(["http://127.0.0.1:8081/", "http://[::1]:8081/"])(
+    "uses direct local-path sends for loopback Local Bot API roots (%s)",
+    async (apiRoot) => {
+      const chatId = "123";
+      const sendPhoto = vi.fn().mockResolvedValue({
+        message_id: 12,
+        chat: { id: chatId },
+      });
+      const api = { sendPhoto } as unknown as {
+        sendPhoto: typeof sendPhoto;
+      };
 
-    loadConfig.mockReturnValue({
-      channels: {
-        telegram: {
-          apiRoot: "http://127.0.0.1:8081/",
+      loadConfig.mockReturnValue({
+        channels: {
+          telegram: {
+            apiRoot,
+          },
         },
-      },
-    });
-    resolveLocalMediaSource.mockResolvedValueOnce({
-      filePath: "/tmp/photo.jpg",
-      fileName: "photo.jpg",
-      contentType: "image/jpeg",
-      kind: "image",
-    });
+      });
+      resolveLocalMediaSource.mockResolvedValueOnce({
+        filePath: "/tmp/photo.jpg",
+        fileName: "photo.jpg",
+        contentType: "image/jpeg",
+        kind: "image",
+      });
 
-    const res = await sendMessageTelegram(chatId, "caption", {
-      token: "tok",
-      api,
-      mediaUrl: "file:///tmp/photo.jpg",
-    });
+      const res = await sendMessageTelegram(chatId, "caption", {
+        token: "tok",
+        api,
+        mediaUrl: "file:///tmp/photo.jpg",
+      });
 
-    expect(resolveLocalMediaSource).toHaveBeenCalledWith(
-      "file:///tmp/photo.jpg",
-      expect.objectContaining({ maxBytes: 100 * 1024 * 1024 }),
-    );
-    expect(loadWebMedia).not.toHaveBeenCalled();
-    expect(sendPhoto).toHaveBeenCalledWith(chatId, "/tmp/photo.jpg", {
-      caption: "caption",
-      parse_mode: "HTML",
-    });
-    expect(res.messageId).toBe("12");
-  });
+      expect(resolveLocalMediaSource).toHaveBeenCalledWith(
+        "file:///tmp/photo.jpg",
+        expect.objectContaining({ maxBytes: 100 * 1024 * 1024 }),
+      );
+      expect(loadWebMedia).not.toHaveBeenCalled();
+      expect(sendPhoto).toHaveBeenCalledWith(chatId, "/tmp/photo.jpg", {
+        caption: "caption",
+        parse_mode: "HTML",
+      });
+      expect(res.messageId).toBe("12");
+    },
+  );
 
   it("keeps buffer uploads for non-loopback custom apiRoot values", async () => {
     const chatId = "123";
@@ -950,29 +953,26 @@ describe("sendMessageTelegram", () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
   });
 
-  it("retries when grammY network envelope message includes failed-after wording", async () => {
+  it("does not retry non-idempotent sends for grammY failed-after wording", async () => {
     const chatId = "123";
     const sendMessage = vi
       .fn()
       .mockRejectedValueOnce(
         new Error("Network request for 'sendMessage' failed after 1 attempts."),
-      )
-      .mockResolvedValueOnce({
-        message_id: 7,
-        chat: { id: chatId },
-      });
+      );
     const api = { sendMessage } as unknown as {
       sendMessage: typeof sendMessage;
     };
 
-    const result = await sendMessageTelegram(chatId, "hi", {
-      token: "tok",
-      api,
-      retry: { attempts: 2, minDelayMs: 0, maxDelayMs: 0, jitter: 0 },
-    });
+    await expect(
+      sendMessageTelegram(chatId, "hi", {
+        token: "tok",
+        api,
+        retry: { attempts: 2, minDelayMs: 0, maxDelayMs: 0, jitter: 0 },
+      }),
+    ).rejects.toThrow(/failed after 1 attempts/i);
 
-    expect(sendMessage).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ messageId: "7", chatId });
+    expect(sendMessage).toHaveBeenCalledTimes(1);
   });
 
   it("sends GIF media as animation", async () => {
