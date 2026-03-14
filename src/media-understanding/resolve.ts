@@ -1,3 +1,4 @@
+import { isMinimaxVlmProvider } from "../agents/minimax-vlm.js";
 import type { MsgContext } from "../auto-reply/templating.js";
 import type { OpenClawConfig } from "../config/config.js";
 import type {
@@ -177,11 +178,19 @@ export function resolveEntriesWithActiveFallback(params: {
   if (!capabilities || !capabilities.includes(params.capability)) {
     return entries;
   }
+  // For MiniMax providers, route image understanding to the dedicated VLM model
+  // instead of the active chat model which is text-only.
+  const MINIMAX_VLM_MODEL = "MiniMax-VL-01";
+  const model =
+    params.capability === "image" && isMinimaxVlmProvider(activeProvider)
+      ? MINIMAX_VLM_MODEL
+      : params.activeModel?.model;
+
   return [
     {
       type: "provider",
       provider: activeProvider,
-      model: params.activeModel?.model,
+      model,
     },
   ];
 }
