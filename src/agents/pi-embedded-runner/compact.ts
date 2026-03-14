@@ -41,6 +41,7 @@ import { formatUserTime, resolveUserTimeFormat, resolveUserTimezone } from "../d
 import { DEFAULT_CONTEXT_TOKENS, DEFAULT_MODEL, DEFAULT_PROVIDER } from "../defaults.js";
 import { resolveOpenClawDocsPath } from "../docs-path.js";
 import { resolveMemorySearchConfig } from "../memory-search.js";
+import { isMeaningfulMessage } from "../message-text.js";
 import {
   applyLocalNoAuthHeaderOverride,
   getApiKeyForModel,
@@ -153,8 +154,33 @@ type CompactionMessageMetrics = {
   contributors: Array<{ role: string; chars: number; tool?: string }>;
 };
 
-function hasRealConversationContent(msg: AgentMessage): boolean {
-  return msg.role === "user" || msg.role === "assistant" || msg.role === "toolResult";
+const COMPACTION_BOILERPLATE_PREFIXES = ["HEARTBEAT_OK", "NO_REPLY"];
+
+function hasRealConversationContent(
+  msg: AgentMessage,
+  window?: AgentMessage[],
+  idx?: number,
+): boolean {
+  const meaningful = isMeaningfulMessage(msg, COMPACTION_BOILERPLATE_PREFIXES);
+
+  if (msg.role === "user" && meaningful) {
+    return true;
+  }
+  if (msg.role === "assistant" && meaningful) {
+    return true;
+  }
+  if (msg.role === "toolResult") {
+    const i = idx ?? (window ? window.indexOf(msg) : -1);
+    const prior = window ? window.slice(0, i) : [];
+    if (
+      prior.some(
+        (m) => m.role === "user" && isMeaningfulMessage(m, COMPACTION_BOILERPLATE_PREFIXES),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function createCompactionDiagId(): string {
@@ -889,7 +915,7 @@ export async function compactEmbeddedPiSessionDirect(
           );
         }
 
-        if (!session.messages.some(hasRealConversationContent)) {
+        if (!session.messages.some((m, i) => hasRealConversationContent(m, session.messages, i))) {
           log.info(
             `[compaction] skipping — no real conversation messages (sessionKey=${params.sessionKey ?? params.sessionId})`,
           );
