@@ -1,11 +1,9 @@
-import { Mock, vi } from "vitest";
+import { vi } from "vitest";
+import type { Mock } from "vitest";
+import type { MonitorSlackOpts, SlackBoltConstructors } from "./monitor/types.js";
 
 type SlackHandler = (args: unknown) => Promise<void>;
-type SlackProviderMonitor = (params: {
-  botToken: string;
-  appToken: string;
-  abortSignal: AbortSignal;
-}) => Promise<unknown>;
+type SlackProviderMonitor = (params: MonitorSlackOpts) => Promise<unknown>;
 
 type SlackTestState = {
   config: Record<string, unknown>;
@@ -49,6 +47,63 @@ type SlackClient = {
   };
 };
 
+const slackHandlers = new Map<string, SlackHandler>();
+const slackClient: SlackClient = {
+  auth: { test: vi.fn().mockResolvedValue({ user_id: "bot-user" }) },
+  conversations: {
+    info: vi.fn().mockResolvedValue({
+      channel: { name: "dm", is_im: true },
+    }),
+    replies: vi.fn().mockResolvedValue({ messages: [] }),
+    history: vi.fn().mockResolvedValue({ messages: [] }),
+  },
+  users: {
+    info: vi.fn().mockResolvedValue({
+      user: { profile: { display_name: "Ada" } },
+    }),
+  },
+  assistant: {
+    threads: {
+      setStatus: vi.fn().mockResolvedValue({ ok: true }),
+    },
+  },
+  reactions: {
+    add: (...args: unknown[]) => slackTestState.reactMock(...args),
+  },
+};
+
+(globalThis as { __slackHandlers?: typeof slackHandlers }).__slackHandlers = slackHandlers;
+(globalThis as { __slackClient?: SlackClient }).__slackClient = slackClient;
+
+class SlackTestApp {
+  client = slackClient;
+
+  // Match the Slack Bolt constructor shape used by monitor/provider.
+  constructor(_options?: unknown) {}
+
+  event(name: string, handler: SlackHandler) {
+    slackHandlers.set(name, handler);
+  }
+
+  command() {
+    /* no-op */
+  }
+
+  start = vi.fn().mockResolvedValue(undefined);
+  stop = vi.fn().mockResolvedValue(undefined);
+}
+
+class SlackTestHTTPReceiver {
+  requestListener = vi.fn();
+
+  constructor(_options?: unknown) {}
+}
+
+const slackBoltTestConstructors: SlackBoltConstructors = {
+  App: SlackTestApp as unknown as typeof import("@slack/bolt").App,
+  HTTPReceiver: SlackTestHTTPReceiver as unknown as typeof import("@slack/bolt").HTTPReceiver,
+};
+
 export const getSlackHandlers = () =>
   (
     globalThis as {
@@ -78,6 +133,7 @@ export function startSlackMonitor(
     botToken: opts?.botToken ?? "bot-token",
     appToken: opts?.appToken ?? "app-token",
     abortSignal: controller.signal,
+    boltConstructors: slackBoltTestConstructors,
   });
   return { controller, run };
 }
@@ -145,93 +201,75 @@ export function resetSlackTestState(config: Record<string, unknown> = defaultSla
     code: "PAIRCODE",
     created: true,
   });
-  getSlackHandlers()?.clear();
+  const handlers = getSlackHandlers();
+  handlers?.clear();
+
+  const client = getSlackClient();
+  client?.auth.test.mockReset().mockResolvedValue({ user_id: "bot-user" });
+  client?.conversations.info.mockReset().mockResolvedValue({
+    channel: { name: "dm", is_im: true },
+  });
+  client?.conversations.replies.mockReset().mockResolvedValue({ messages: [] });
+  client?.conversations.history.mockReset().mockResolvedValue({ messages: [] });
+  client?.users.info.mockReset().mockResolvedValue({
+    user: { profile: { display_name: "Ada" } },
+  });
+  client?.assistant.threads.setStatus.mockReset().mockResolvedValue({ ok: true });
 }
 
-vi.mock("../../../src/config/config.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../src/config/config.js")>();
-  return {
-    ...actual,
-    loadConfig: () => slackTestState.config,
-  };
-});
+let slackMonitorTestMocksInstalled = false;
 
-vi.mock("../../../src/auto-reply/reply.js", () => ({
-  getReplyFromConfig: (...args: unknown[]) => slackTestState.replyMock(...args),
-}));
-
-vi.mock("./resolve-channels.js", () => ({
-  resolveSlackChannelAllowlist: async ({ entries }: { entries: string[] }) =>
-    entries.map((input) => ({ input, resolved: false })),
-}));
-
-vi.mock("./resolve-users.js", () => ({
-  resolveSlackUserAllowlist: async ({ entries }: { entries: string[] }) =>
-    entries.map((input) => ({ input, resolved: false })),
-}));
-
-vi.mock("./send.js", () => ({
-  sendMessageSlack: (...args: unknown[]) => slackTestState.sendMock(...args),
-}));
-
-vi.mock("../../../src/pairing/pairing-store.js", () => ({
-  readChannelAllowFromStore: (...args: unknown[]) => slackTestState.readAllowFromStoreMock(...args),
-  upsertChannelPairingRequest: (...args: unknown[]) =>
-    slackTestState.upsertPairingRequestMock(...args),
-}));
-
-vi.mock("../../../src/config/sessions.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../src/config/sessions.js")>();
-  return {
-    ...actual,
-    resolveStorePath: vi.fn(() => "/tmp/openclaw-sessions.json"),
-    updateLastRoute: (...args: unknown[]) => slackTestState.updateLastRouteMock(...args),
-    resolveSessionKey: vi.fn(),
-    readSessionUpdatedAt: vi.fn(() => undefined),
-    recordSessionMetaFromInbound: vi.fn().mockResolvedValue(undefined),
-  };
-});
-
-vi.mock("@slack/bolt", () => {
-  const handlers = new Map<string, SlackHandler>();
-  (globalThis as { __slackHandlers?: typeof handlers }).__slackHandlers = handlers;
-  const client = {
-    auth: { test: vi.fn().mockResolvedValue({ user_id: "bot-user" }) },
-    conversations: {
-      info: vi.fn().mockResolvedValue({
-        channel: { name: "dm", is_im: true },
-      }),
-      replies: vi.fn().mockResolvedValue({ messages: [] }),
-      history: vi.fn().mockResolvedValue({ messages: [] }),
-    },
-    users: {
-      info: vi.fn().mockResolvedValue({
-        user: { profile: { display_name: "Ada" } },
-      }),
-    },
-    assistant: {
-      threads: {
-        setStatus: vi.fn().mockResolvedValue({ ok: true }),
-      },
-    },
-    reactions: {
-      add: (...args: unknown[]) => slackTestState.reactMock(...args),
-    },
-  };
-  (globalThis as { __slackClient?: typeof client }).__slackClient = client;
-  class App {
-    client = client;
-    event(name: string, handler: SlackHandler) {
-      handlers.set(name, handler);
-    }
-    command() {
-      /* no-op */
-    }
-    start = vi.fn().mockResolvedValue(undefined);
-    stop = vi.fn().mockResolvedValue(undefined);
+export function installSlackMonitorTestMocks() {
+  if (slackMonitorTestMocksInstalled) {
+    return;
   }
-  class HTTPReceiver {
-    requestListener = vi.fn();
-  }
-  return { App, HTTPReceiver, default: { App, HTTPReceiver } };
-});
+  slackMonitorTestMocksInstalled = true;
+
+  // Ensure monitor/provider and its transitive modules are loaded after mocks are installed.
+  vi.resetModules();
+
+  vi.doMock("../../../src/config/config.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../src/config/config.js")>();
+    return {
+      ...actual,
+      loadConfig: () => slackTestState.config,
+    };
+  });
+
+  vi.doMock("../../../src/auto-reply/reply.js", () => ({
+    getReplyFromConfig: (...args: unknown[]) => slackTestState.replyMock(...args),
+  }));
+
+  vi.doMock("./resolve-channels.js", () => ({
+    resolveSlackChannelAllowlist: async ({ entries }: { entries: string[] }) =>
+      entries.map((input) => ({ input, resolved: false })),
+  }));
+
+  vi.doMock("./resolve-users.js", () => ({
+    resolveSlackUserAllowlist: async ({ entries }: { entries: string[] }) =>
+      entries.map((input) => ({ input, resolved: false })),
+  }));
+
+  vi.doMock("./send.js", () => ({
+    sendMessageSlack: (...args: unknown[]) => slackTestState.sendMock(...args),
+  }));
+
+  vi.doMock("../../../src/pairing/pairing-store.js", () => ({
+    readChannelAllowFromStore: (...args: unknown[]) =>
+      slackTestState.readAllowFromStoreMock(...args),
+    upsertChannelPairingRequest: (...args: unknown[]) =>
+      slackTestState.upsertPairingRequestMock(...args),
+  }));
+
+  vi.doMock("../../../src/config/sessions.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../src/config/sessions.js")>();
+    return {
+      ...actual,
+      resolveStorePath: vi.fn(() => "/tmp/openclaw-sessions.json"),
+      updateLastRoute: (...args: unknown[]) => slackTestState.updateLastRouteMock(...args),
+      resolveSessionKey: vi.fn(),
+      readSessionUpdatedAt: vi.fn(() => undefined),
+      recordSessionMetaFromInbound: vi.fn().mockResolvedValue(undefined),
+    };
+  });
+}

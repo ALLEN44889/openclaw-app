@@ -5,11 +5,13 @@ import {
   getSlackClient,
   getSlackHandlerOrThrow,
   getSlackTestState,
+  installSlackMonitorTestMocks,
   resetSlackTestState,
   startSlackMonitor,
   stopSlackMonitor,
 } from "./monitor.test-helpers.js";
 
+installSlackMonitorTestMocks();
 const { monitorSlackProvider } = await import("./monitor.js");
 
 const slackTestState = getSlackTestState();
