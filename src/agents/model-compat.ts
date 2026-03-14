@@ -53,12 +53,11 @@ export function normalizeModelCompat(model: Model<Api>): Model<Api> {
     return model;
   }
 
-  // The `developer` role is an OpenAI-native behavior. Most OpenAI-compatible
-  // backends reject it, so force it off for non-native endpoints.
-  //
-  // Streaming usage remains opt-in for non-native endpoints: preserve explicit
-  // compat flags from built-in catalogs or user config, otherwise keep the
-  // conservative default disabled.
+  // The `developer` role and stream usage chunks are OpenAI-native behaviors.
+  // Many OpenAI-compatible backends reject `developer` and/or emit usage-only
+  // chunks that break strict parsers expecting choices[0]. For non-native
+  // openai-completions endpoints, force both compat flags off — unless the
+  // user has explicitly opted in via their model config.
   const compat = model.compat ?? undefined;
   // When baseUrl is empty the pi-ai library defaults to api.openai.com, so
   // leave compat unchanged and let default native behavior apply.
@@ -66,9 +65,9 @@ export function normalizeModelCompat(model: Model<Api>): Model<Api> {
   if (!needsForce) {
     return model;
   }
-  const needsDeveloperRoleOverride = compat?.supportsDeveloperRole !== false;
-  const needsStreamingUsageOverride = compat?.supportsUsageInStreaming === undefined;
-  if (!needsDeveloperRoleOverride && !needsStreamingUsageOverride) {
+  const forcedDeveloperRole = compat?.supportsDeveloperRole === true;
+  const hasStreamingUsageOverride = compat?.supportsUsageInStreaming !== undefined;
+  if (forcedDeveloperRole && hasStreamingUsageOverride) {
     return model;
   }
 
@@ -78,12 +77,12 @@ export function normalizeModelCompat(model: Model<Api>): Model<Api> {
     compat: compat
       ? {
           ...compat,
-          supportsDeveloperRole: false,
-          ...(needsStreamingUsageOverride ? { supportsUsageInStreaming: false } : {}),
+          supportsDeveloperRole: forcedDeveloperRole || false,
+          ...(hasStreamingUsageOverride ? {} : { supportsUsageInStreaming: false }),
         }
       : {
           supportsDeveloperRole: false,
-          ...(needsStreamingUsageOverride ? { supportsUsageInStreaming: false } : {}),
+          supportsUsageInStreaming: false,
         },
   } as typeof model;
 }
