@@ -26,6 +26,7 @@ import {
   resolveThinkingDefault,
 } from "../../agents/model-selection.js";
 import { runEmbeddedPiAgent } from "../../agents/pi-embedded.js";
+import { resolveSandboxRuntimeStatus } from "../../agents/sandbox/runtime-status.js";
 import {
   countActiveDescendantRuns,
   listDescendantRunsForRequester,
@@ -596,9 +597,16 @@ export async function runCronIsolatedAgentTurn(params: {
             );
             return result;
           }
+          // Resolve sandbox status for the cron session so the embedded
+          // runner applies sandbox when sandbox.mode requires it,
+          // consistent with the normal inbound message path.
+          const sandboxStatus = resolveSandboxRuntimeStatus({
+            cfg: cfgWithAgentDefaults,
+            sessionKey: agentSessionKey,
+          });
           const result = await runEmbeddedPiAgent({
             sessionId: cronSession.sessionEntry.sessionId,
-            sessionKey: agentSessionKey,
+            sessionKey: sandboxStatus.sessionKey || agentSessionKey,
             agentId,
             trigger: "cron",
             // Cron jobs are trusted local automation, so isolated runs should

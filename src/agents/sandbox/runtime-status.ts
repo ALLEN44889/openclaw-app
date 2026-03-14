@@ -67,7 +67,7 @@ export function resolveSandboxRuntimeStatus(params: {
         resolveComparableSessionKeyForSandbox({ cfg, agentId, sessionKey }),
         mainSessionKey,
       )
-    : false;
+    : sandboxCfg.mode === "all";
   return {
     agentId,
     sessionKey,
