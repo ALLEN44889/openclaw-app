@@ -5,6 +5,7 @@ import {
   normalizeSpawnedRunMetadata,
   resolveIngressWorkspaceOverrideForSpawnedRun,
 } from "../../agents/spawned-context.js";
+import { resolveAgentTimeoutMs } from "../../agents/timeout.js";
 import { buildBareSessionResetPrompt } from "../../auto-reply/reply/session-reset-prompt.js";
 import { agentCommandFromIngress } from "../../commands/agent.js";
 import { loadConfig } from "../../config/config.js";
@@ -34,6 +35,7 @@ import {
   normalizeMessageChannel,
 } from "../../utils/message-channel.js";
 import { resolveAssistantIdentity } from "../assistant-identity.js";
+import { resolveChatRunExpiresAtMs } from "../chat-abort.js";
 import { parseMessageWithAttachments } from "../chat-attachments.js";
 import { resolveAssistantAvatarUrl } from "../control-ui-shared.js";
 import { ADMIN_SCOPE } from "../method-scopes.js";
@@ -97,10 +99,30 @@ function dispatchAgentRunFromGateway(params: {
   ingressOpts: Parameters<typeof agentCommandFromIngress>[0];
   runId: string;
   idempotencyKey: string;
+  sessionId: string;
+  sessionKey: string;
+  timeoutMs: number;
+  client: GatewayRequestHandlerOptions["client"];
   respond: GatewayRequestHandlerOptions["respond"];
   context: GatewayRequestHandlerOptions["context"];
 }) {
-  void agentCommandFromIngress(params.ingressOpts, defaultRuntime, params.context.deps)
+  const abortController = new AbortController();
+  const now = Date.now();
+  params.context.chatAbortControllers.set(params.runId, {
+    controller: abortController,
+    sessionId: params.sessionId,
+    sessionKey: params.sessionKey,
+    startedAtMs: now,
+    expiresAtMs: resolveChatRunExpiresAtMs({ now, timeoutMs: params.timeoutMs }),
+    ownerConnId: typeof params.client?.connId === "string" ? params.client.connId : undefined,
+    ownerDeviceId: params.client?.connect?.device?.id ?? undefined,
+  });
+
+  void agentCommandFromIngress(
+    { ...params.ingressOpts, abortSignal: abortController.signal },
+    defaultRuntime,
+    params.context.deps,
+  )
     .then((result) => {
       const payload = {
         runId: params.runId,
@@ -142,6 +164,9 @@ function dispatchAgentRunFromGateway(params: {
         runId: params.runId,
         error: formatForLog(err),
       });
+    })
+    .finally(() => {
+      params.context.chatAbortControllers.delete(params.runId);
     });
 }
 
@@ -622,6 +647,13 @@ export const agentHandlers: GatewayRequestHandlers = {
       },
       runId,
       idempotencyKey: idem,
+      sessionId: resolvedSessionId ?? runId,
+      sessionKey: resolvedSessionKey ?? "",
+      timeoutMs: resolveAgentTimeoutMs({
+        cfg: cfgForAgent ?? cfg,
+        overrideSeconds: request.timeout,
+      }),
+      client,
       respond,
       context,
     });
