@@ -376,18 +376,14 @@
     grid-template-columns: repeat(4, auto);
     align-items: center;
     justify-content: end;
-    flex-wrap: nowrap;
     gap: 6px;
   }
 
   .content--chat .chat-controls__session select,
   .content--chat .chat-controls__model select {
     width: 100%;
-    font-size: 12px;
+    font-size: 16px;
     padding: 6px 8px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .content--chat .btn--icon {
@@ -418,6 +414,10 @@
 
   .content--chat .agent-chat__input {
     margin: 0 8px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .content--chat .agent-chat__input > textarea {
+    font-size: 16px;
   }
 
   .content {
