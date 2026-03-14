@@ -6,13 +6,16 @@ import {
 } from "./pairing-files.js";
 
 describe("pairing file helpers", () => {
-  it("resolves pairing file paths from explicit base dirs", () => {
-    expect(resolvePairingPaths("/tmp/openclaw-state", "devices")).toEqual({
-      dir: "/tmp/openclaw-state/devices",
-      pendingPath: "/tmp/openclaw-state/devices/pending.json",
-      pairedPath: "/tmp/openclaw-state/devices/paired.json",
-    });
-  });
+  it.runIf(process.platform !== "win32")(
+    "resolves pairing file paths from explicit base dirs",
+    () => {
+      expect(resolvePairingPaths("/tmp/openclaw-state", "devices")).toEqual({
+        dir: "/tmp/openclaw-state/devices",
+        pendingPath: "/tmp/openclaw-state/devices/pending.json",
+        pairedPath: "/tmp/openclaw-state/devices/paired.json",
+      });
+    },
+  );
 
   it("prunes only entries older than the ttl", () => {
     const pendingById = {
