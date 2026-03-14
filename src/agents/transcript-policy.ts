@@ -78,7 +78,13 @@ export function resolveTranscriptPolicy(params: {
       provider,
       modelId,
     });
-  const requiresOpenAiCompatibleToolIdSanitization = params.modelApi === "openai-completions";
+  // OpenAI-compatible APIs need tool ID sanitization:
+  // - openai-completions: Always sanitize (existing behavior for all providers)
+  // - openai-responses with non-OpenAI providers: Sanitize because proxies may
+  //   enforce the 64-char ID limit that native OpenAI handles internally.
+  const requiresOpenAiCompatibleToolIdSanitization =
+    params.modelApi === "openai-completions" ||
+    (!isOpenAi && params.modelApi === "openai-responses");
 
   // Anthropic Claude endpoints can reject replayed `thinking` blocks unless the
   // original signatures are preserved byte-for-byte. Drop them at send-time to
