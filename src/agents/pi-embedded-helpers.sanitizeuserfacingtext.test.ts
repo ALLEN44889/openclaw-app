@@ -157,8 +157,31 @@ describe("stripThoughtSignatures", () => {
     expect(result).toEqual([
       { type: "text", text: "hello" },
       { type: "toolCall", id: "call_1", name: "read", arguments: {} },
-      { type: "thinking", thinking: "hmm" },
+      // thinking blocks must be preserved verbatim for Anthropic API compatibility
+      { type: "thinking", thinking: "hmm", thought_signature: "msg_xyz" },
     ]);
+  });
+  it("preserves thinking and redacted_thinking blocks verbatim", () => {
+    const thinkingBlock = {
+      type: "thinking",
+      thinking: "deep thought",
+      thought_signature: "msg_abc",
+    };
+    const redactedBlock = {
+      type: "redacted_thinking",
+      data: "redacted",
+      thought_signature: "msg_def",
+    };
+    const textBlock = { type: "text", text: "hello", thought_signature: "msg_ghi" };
+    const input = [thinkingBlock, redactedBlock, textBlock];
+    const result = stripThoughtSignatures(input);
+
+    // thinking/redacted_thinking blocks returned as original references (not copies)
+    expect(result[0]).toBe(thinkingBlock);
+    expect(result[1]).toBe(redactedBlock);
+    // text block still has its signature stripped
+    expect(result[2]).toEqual({ type: "text", text: "hello" });
+    expect("thought_signature" in result[2]).toBe(false);
   });
   it("handles empty array", () => {
     expect(stripThoughtSignatures([])).toEqual([]);
