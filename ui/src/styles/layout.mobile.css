@@ -223,7 +223,6 @@
   body,
   openclaw-app {
     height: 100%;
-    overflow: hidden;
   }
 
   .shell,
