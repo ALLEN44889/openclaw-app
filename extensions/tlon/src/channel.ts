@@ -241,7 +241,7 @@ const tlonOutbound: ChannelOutboundAdapter = {
       shipUrl: account.url,
       shipName: account.ship.replace(/^~/, ""),
       verbose: false,
-      getCode: async () => account.code!,
+      getCode: async () => account.code,
     });
 
     const uploadedUrl = mediaUrl ? await uploadImageFromUrl(mediaUrl) : undefined;
@@ -450,12 +450,13 @@ export const tlonPlugin: ChannelPlugin = {
       if (!account.configured || !account.ship || !account.url || !account.code) {
         return { ok: false, error: "Not configured" };
       }
+      const { url, code } = account;
       try {
         const ssrfPolicy = ssrfPolicyFromAllowPrivateNetwork(account.allowPrivateNetwork);
-        const cookie = await authenticate(account.url, account.code, { ssrfPolicy });
+        const cookie = await authenticate(url, code, { ssrfPolicy });
         // Simple probe - just verify we can reach /~/name
         const { response, release } = await urbitFetch({
-          baseUrl: account.url,
+          baseUrl: url,
           path: "/~/name",
           init: {
             method: "GET",

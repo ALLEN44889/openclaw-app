@@ -152,7 +152,8 @@ describe("diffs tool", () => {
         mode: "file",
         ttlSeconds: 1,
       });
-      const filePath = (result?.details as Record<string, unknown>).filePath as string;
+      const filePath = (result as { details?: Record<string, unknown> } | undefined)?.details
+        ?.filePath as string;
       await expect(fs.stat(filePath)).resolves.toBeDefined();
 
       vi.setSystemTime(new Date(now.getTime() + 2_000));

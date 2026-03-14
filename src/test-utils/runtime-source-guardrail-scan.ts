@@ -10,6 +10,7 @@ export type RuntimeSourceGuardrailFile = {
 
 const DEFAULT_GUARDRAIL_SKIP_PATTERNS = [
   /\.test\.tsx?$/,
+  /[\\/]test-helpers[\\/]/,
   /\.test-helpers\.tsx?$/,
   /\.test-utils\.tsx?$/,
   /\.test-harness\.tsx?$/,
