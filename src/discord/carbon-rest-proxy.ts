@@ -241,7 +241,8 @@ export function attachFetchToCarbonRequestClient(
       client.options.tokenHeader,
     );
 
-    client.abortController = new AbortController();
+    const abortController = new AbortController();
+    client.abortController = abortController;
     const body = buildBody(headers, data);
     const timeoutMs =
       typeof client.options.timeout === "number" && client.options.timeout > 0
@@ -249,7 +250,7 @@ export function attachFetchToCarbonRequestClient(
         : undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     if (timeoutMs !== undefined) {
-      timeoutId = setTimeout(() => client.abortController?.abort(), timeoutMs);
+      timeoutId = setTimeout(() => abortController.abort(), timeoutMs);
     }
 
     let response: Response;
@@ -258,7 +259,7 @@ export function attachFetchToCarbonRequestClient(
         method,
         headers,
         body,
-        signal: client.abortController.signal,
+        signal: abortController.signal,
       });
     } finally {
       if (timeoutId) {
