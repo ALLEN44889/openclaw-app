@@ -599,11 +599,14 @@ export function createFeishuThreadBindingManager(
         // Auto-clean bindings to dead ACP sessions: if the session key
         // looks like an ACP key but no metadata exists in the store, the
         // session is stale/dead and the binding should be removed.
-        const sessionDead =
-          !idleExpired &&
-          !maxAgeExpired &&
-          isAcpSessionKey(record.targetSessionKey) &&
-          !readAcpSessionEntry({ sessionKey: record.targetSessionKey })?.acp;
+        let sessionDead = false;
+        if (!idleExpired && !maxAgeExpired && isAcpSessionKey(record.targetSessionKey)) {
+          const sessionEntry = readAcpSessionEntry({ sessionKey: record.targetSessionKey });
+          // Only treat as dead when the store was successfully read but the
+          // ACP metadata is missing. Skip cleanup when the read failed
+          // (transient I/O error) to avoid dropping valid bindings.
+          sessionDead = sessionEntry != null && !sessionEntry.storeReadFailed && !sessionEntry.acp;
+        }
         if (!idleExpired && !maxAgeExpired && !sessionDead) {
           continue;
         }
