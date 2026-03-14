@@ -44,16 +44,55 @@ import {
   waitForSlackSocketDisconnect,
 } from "./reconnect-policy.js";
 import { registerSlackMonitorSlashCommands } from "./slash.js";
-import type { MonitorSlackOpts } from "./types.js";
+import type { MonitorSlackOpts, SlackBoltConstructors } from "./types.js";
 
-const slackBoltModule = SlackBolt as typeof import("@slack/bolt") & {
-  default?: typeof import("@slack/bolt");
-};
-// Bun allows named imports from CJS; Node ESM doesn't. Use default+fallback for compatibility.
-// Fix: Check if module has App property directly (Node 25.x ESM/CJS compat issue)
-const slackBolt =
-  (slackBoltModule.App ? slackBoltModule : slackBoltModule.default) ?? slackBoltModule;
-const { App, HTTPReceiver } = slackBolt;
+function asObjectLike(
+  value: unknown,
+): Record<string, unknown> | ((...args: unknown[]) => unknown) | undefined {
+  if (typeof value === "function") {
+    return value as (...args: unknown[]) => unknown;
+  }
+  if (value && typeof value === "object") {
+    return value as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function readObjectLikeProperty(value: unknown, key: string): unknown {
+  const objectLike = asObjectLike(value);
+  return objectLike ? (objectLike as Record<string, unknown>)[key] : undefined;
+}
+
+function resolveSlackBoltConstructors(moduleValue: unknown): {
+  App: typeof import("@slack/bolt").App;
+  HTTPReceiver?: typeof import("@slack/bolt").HTTPReceiver;
+} {
+  const moduleObject = asObjectLike(moduleValue);
+  const defaultObject = asObjectLike(readObjectLikeProperty(moduleObject, "default"));
+
+  const appCtor =
+    (typeof moduleObject === "function" ? moduleObject : undefined) ??
+    readObjectLikeProperty(moduleObject, "App") ??
+    readObjectLikeProperty(defaultObject, "App");
+
+  const httpReceiverCtor =
+    readObjectLikeProperty(moduleObject, "HTTPReceiver") ??
+    readObjectLikeProperty(defaultObject, "HTTPReceiver");
+
+  if (typeof appCtor !== "function") {
+    throw new TypeError("Failed to resolve @slack/bolt App constructor");
+  }
+
+  return {
+    App: appCtor as typeof import("@slack/bolt").App,
+    HTTPReceiver:
+      typeof httpReceiverCtor === "function"
+        ? (httpReceiverCtor as typeof import("@slack/bolt").HTTPReceiver)
+        : undefined,
+  };
+}
+
+const defaultSlackBoltConstructors = resolveSlackBoltConstructors(SlackBolt);
 
 const SLACK_WEBHOOK_MAX_BODY_BYTES = 1024 * 1024;
 const SLACK_WEBHOOK_BODY_TIMEOUT_MS = 30_000;
@@ -127,6 +166,9 @@ export async function monitorSlackProvider(opts: MonitorSlackOpts = {}) {
   const sessionScope: SessionScope = sessionCfg?.scope ?? "per-sender";
   const mainKey = normalizeMainKey(sessionCfg?.mainKey);
 
+  const { App, HTTPReceiver }: SlackBoltConstructors =
+    opts.boltConstructors ?? defaultSlackBoltConstructors;
+
   const slackMode = opts.mode ?? account.config.mode ?? "socket";
   const slackWebhookPath = normalizeSlackWebhookPath(account.config.webhookPath);
   const signingSecret = normalizeResolvedSecretInputString({
@@ -187,10 +229,15 @@ export async function monitorSlackProvider(opts: MonitorSlackOpts = {}) {
 
   const receiver =
     slackMode === "http"
-      ? new HTTPReceiver({
-          signingSecret: signingSecret ?? "",
-          endpoints: slackWebhookPath,
-        })
+      ? (() => {
+          if (!HTTPReceiver) {
+            throw new TypeError("Failed to resolve @slack/bolt HTTPReceiver constructor");
+          }
+          return new HTTPReceiver({
+            signingSecret: signingSecret ?? "",
+            endpoints: slackWebhookPath,
+          });
+        })()
       : null;
   const clientOptions = resolveSlackWebClientOptions();
   const app = new App(

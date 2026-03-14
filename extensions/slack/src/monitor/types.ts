@@ -2,6 +2,11 @@ import type { OpenClawConfig, SlackSlashCommandConfig } from "../../../../src/co
 import type { RuntimeEnv } from "../../../../src/runtime.js";
 import type { SlackFile, SlackMessageEvent } from "../types.js";
 
+export type SlackBoltConstructors = {
+  App: typeof import("@slack/bolt").App;
+  HTTPReceiver?: typeof import("@slack/bolt").HTTPReceiver;
+};
+
 export type MonitorSlackOpts = {
   botToken?: string;
   appToken?: string;
@@ -16,6 +21,8 @@ export type MonitorSlackOpts = {
   setStatus?: (next: Record<string, unknown>) => void;
   /** Callback to read the current channel account status snapshot. */
   getStatus?: () => Record<string, unknown>;
+  /** Test-only override for Slack Bolt constructors. */
+  boltConstructors?: SlackBoltConstructors;
 };
 
 export type SlackReactionEvent = {
