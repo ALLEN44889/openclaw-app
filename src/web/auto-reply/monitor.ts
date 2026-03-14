@@ -153,20 +153,11 @@ export async function monitorWebChannel(
   const handleSigint = () => {
     sigintStop = true;
   };
-  const handleSigusr1 = () => {
-    if (
-      !hasGatewaySigusr1RestartAuthorization() &&
-      !isGatewaySigusr1RestartExternallyAllowed() &&
-      !isGatewaySigusr1RestartHandling()
-    ) {
-      return;
-    }
-    restartRequested = true;
-    resolveRestartSignal?.();
-    reconnectSleepController?.abort();
-    const active = currentListener;
+  const startRestartClose = (
+    active: Awaited<ReturnType<typeof monitorWebInbox>> | null,
+  ): Promise<void> | null => {
     if (!active || restartCloseStarted) {
-      return;
+      return restartClosePromise;
     }
     restartCloseStarted = true;
     restartClosePromise = (async () => {
@@ -181,6 +172,20 @@ export async function monitorWebChannel(
         error: "restart",
       });
     })();
+    return restartClosePromise;
+  };
+  const handleSigusr1 = () => {
+    if (
+      !hasGatewaySigusr1RestartAuthorization() &&
+      !isGatewaySigusr1RestartExternallyAllowed() &&
+      !isGatewaySigusr1RestartHandling()
+    ) {
+      return;
+    }
+    restartRequested = true;
+    resolveRestartSignal?.();
+    reconnectSleepController?.abort();
+    void startRestartClose(currentListener);
   };
   process.once("SIGINT", handleSigint);
   process.on("SIGUSR1", handleSigusr1);
@@ -331,8 +336,7 @@ export async function monitorWebChannel(
     };
 
     if (restartRequested) {
-      handleSigusr1();
-      const pendingRestartClose = restartClosePromise;
+      const pendingRestartClose = startRestartClose(listener);
       if (pendingRestartClose) {
         await Promise.resolve(pendingRestartClose);
       }
