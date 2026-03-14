@@ -14,6 +14,7 @@ import {
   resolveConfiguredModelRef,
   resolveThinkingDefault,
   resolveModelRefFromString,
+  resolveSubagentConfiguredModelSelection,
 } from "./model-selection.js";
 
 const EXPLICIT_ALLOWLIST_CONFIG = {
@@ -823,5 +824,49 @@ describe("normalizeModelSelection", () => {
     expect(normalizeModelSelection(undefined)).toBeUndefined();
     expect(normalizeModelSelection(null)).toBeUndefined();
     expect(normalizeModelSelection(42)).toBeUndefined();
+  });
+});
+
+describe("resolveSubagentConfiguredModelSelection", () => {
+  it("prefers agent-level subagents.model over everything else", () => {
+    const cfg: OpenClawConfig = {
+      agents: {
+        defaults: { subagents: { model: "anthropic/claude-sonnet-4-6" } },
+        list: [
+          {
+            id: "imagegen",
+            model: "google/gemini-3.1-flash-image-preview",
+            subagents: { model: "openai/gpt-5.2" },
+          },
+        ],
+      },
+    };
+    expect(resolveSubagentConfiguredModelSelection({ cfg, agentId: "imagegen" })).toBe(
+      "openai/gpt-5.2",
+    );
+  });
+
+  it("prefers agent.model over defaults.subagents.model", () => {
+    const cfg: OpenClawConfig = {
+      agents: {
+        defaults: { subagents: { model: "anthropic/claude-sonnet-4-6" } },
+        list: [{ id: "imagegen", model: "google/gemini-3.1-flash-image-preview" }],
+      },
+    };
+    expect(resolveSubagentConfiguredModelSelection({ cfg, agentId: "imagegen" })).toBe(
+      "google/gemini-3.1-flash-image-preview",
+    );
+  });
+
+  it("falls back to defaults.subagents.model when agent has no model", () => {
+    const cfg: OpenClawConfig = {
+      agents: {
+        defaults: { subagents: { model: "anthropic/claude-sonnet-4-6" } },
+        list: [{ id: "basic" }],
+      },
+    };
+    expect(resolveSubagentConfiguredModelSelection({ cfg, agentId: "basic" })).toBe(
+      "anthropic/claude-sonnet-4-6",
+    );
   });
 });
