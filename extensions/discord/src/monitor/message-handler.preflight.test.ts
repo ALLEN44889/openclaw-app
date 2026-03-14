@@ -376,6 +376,46 @@ describe("preflightDiscordMessage", () => {
     expect(result).not.toBeNull();
   });
 
+  it("detects mention via content fallback when mentionedUsers is empty", async () => {
+    const channelId = "channel-content-mention";
+    const guildId = "guild-content-mention";
+    const message = createDiscordMessage({
+      id: "m-content-mention",
+      channelId,
+      content: "hi <@openclaw-bot>",
+      mentionedUsers: [],
+      author: {
+        id: "relay-bot-1",
+        bot: true,
+        username: "Relay",
+      },
+    });
+
+    const result = await runMentionOnlyBotPreflight({ channelId, guildId, message });
+
+    expect(result).not.toBeNull();
+  });
+
+  it("detects nickname mention via content fallback when mentionedUsers is empty", async () => {
+    const channelId = "channel-nick-mention";
+    const guildId = "guild-nick-mention";
+    const message = createDiscordMessage({
+      id: "m-nick-mention",
+      channelId,
+      content: "hi <@!openclaw-bot>",
+      mentionedUsers: [],
+      author: {
+        id: "relay-bot-1",
+        bot: true,
+        username: "Relay",
+      },
+    });
+
+    const result = await runMentionOnlyBotPreflight({ channelId, guildId, message });
+
+    expect(result).not.toBeNull();
+  });
+
   it("accepts allowlisted guild messages when guild object is missing", async () => {
     const message = createDiscordMessage({
       id: "m-guild-id-only",
