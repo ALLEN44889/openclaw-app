@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { resolveStateDir } from "../config/paths.js";
 import { loadJsonFile, saveJsonFile } from "../infra/json-file.js";
@@ -10,10 +11,21 @@ export type CachedCopilotToken = {
   expiresAt: number;
   /** milliseconds since epoch */
   updatedAt: number;
+  /** Short hash of the GitHub PAT that produced this token (for cache isolation). */
+  githubTokenHash?: string;
 };
 
-function resolveCopilotTokenCachePath(env: NodeJS.ProcessEnv = process.env) {
-  return path.join(resolveStateDir(env), "credentials", "github-copilot.token.json");
+/**
+ * Derive a short, filesystem-safe hash from the GitHub PAT so each profile
+ * gets its own cache file.
+ */
+export function hashGithubToken(githubToken: string): string {
+  return createHash("sha256").update(githubToken).digest("hex").slice(0, 12);
+}
+
+function resolveCopilotTokenCachePath(githubToken: string, env: NodeJS.ProcessEnv = process.env) {
+  const profileHash = hashGithubToken(githubToken);
+  return path.join(resolveStateDir(env), "credentials", `github-copilot.token.${profileHash}.json`);
 }
 
 function isTokenUsable(cache: CachedCopilotToken, now = Date.now()): boolean {
@@ -92,12 +104,17 @@ export async function resolveCopilotApiToken(params: {
   baseUrl: string;
 }> {
   const env = params.env ?? process.env;
-  const cachePath = params.cachePath?.trim() || resolveCopilotTokenCachePath(env);
+  const tokenHash = hashGithubToken(params.githubToken);
+  const cachePath =
+    params.cachePath?.trim() || resolveCopilotTokenCachePath(params.githubToken, env);
   const loadJsonFileFn = params.loadJsonFileImpl ?? loadJsonFile;
   const saveJsonFileFn = params.saveJsonFileImpl ?? saveJsonFile;
   const cached = loadJsonFileFn(cachePath) as CachedCopilotToken | undefined;
   if (cached && typeof cached.token === "string" && typeof cached.expiresAt === "number") {
-    if (isTokenUsable(cached)) {
+    // When a custom cachePath is provided the caller manages isolation, so we
+    // only enforce the hash check for the default (auto-resolved) path.
+    const hashMatches = !cached.githubTokenHash || cached.githubTokenHash === tokenHash;
+    if (hashMatches && isTokenUsable(cached)) {
       return {
         token: cached.token,
         expiresAt: cached.expiresAt,
@@ -125,6 +142,7 @@ export async function resolveCopilotApiToken(params: {
     token: json.token,
     expiresAt: json.expiresAt,
     updatedAt: Date.now(),
+    githubTokenHash: tokenHash,
   };
   saveJsonFileFn(cachePath, payload);
 
