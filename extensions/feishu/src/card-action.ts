@@ -12,6 +12,9 @@ export type FeishuCardActionEvent = {
   action: {
     value: Record<string, unknown>;
     tag: string;
+    option?: string;
+    options?: string[];
+    form_value?: Record<string, unknown>;
   };
   context: {
     open_id: string;
@@ -31,10 +34,28 @@ export async function handleFeishuCardAction(params: {
   const account = resolveFeishuAccount({ cfg, accountId });
   const log = runtime?.log ?? console.log;
 
-  // Extract action value
-  const actionValue = event.action.value;
+  // Extract action content — check component-specific fields before falling
+  // through to the generic value.text / value.command path.
+  const actionValue = event.action.value ?? {};
   let content = "";
-  if (typeof actionValue === "object" && actionValue !== null) {
+
+  // form submission: merge form_value into value for complete context
+  if (event.action.form_value && typeof event.action.form_value === "object") {
+    const merged = { ...actionValue, form_value: event.action.form_value };
+    content = JSON.stringify(merged);
+  }
+  // multi-select (checkbox): merge options array into value
+  else if (Array.isArray(event.action.options)) {
+    const merged = { ...actionValue, options: event.action.options };
+    content = JSON.stringify(merged);
+  }
+  // single-select (select_static dropdown): merge option into value
+  else if (typeof event.action.option === "string") {
+    const merged = { ...actionValue, option: event.action.option };
+    content = JSON.stringify(merged);
+  }
+  // button: existing text / command / JSON fallback
+  else if (typeof actionValue === "object" && actionValue !== null) {
     if ("text" in actionValue && typeof actionValue.text === "string") {
       content = actionValue.text;
     } else if ("command" in actionValue && typeof actionValue.command === "string") {
