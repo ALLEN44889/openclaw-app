@@ -104,8 +104,6 @@ const ERROR_PATTERNS = {
 
 const BILLING_ERROR_HEAD_RE =
   /^(?:error[:\s-]+)?billing(?:\s+error)?(?:[:\s-]+|$)|^(?:error[:\s-]+)?(?:credit balance|insufficient credits?|payment required|http\s*402\b)/i;
-const BILLING_ERROR_HARD_402_RE =
-  /["']?(?:status|code)["']?\s*[:=]\s*402\b|\bhttp\s*402\b|\berror(?:\s+code)?\s*[:=]?\s*402\b|^\s*402\s+payment/i;
 const BILLING_ERROR_MAX_LENGTH = 512;
 
 function matchesErrorPatterns(raw: string, patterns: readonly ErrorPattern[]): boolean {
@@ -140,8 +138,11 @@ export function isBillingErrorMessage(raw: string): boolean {
     return false;
   }
 
+  // Real API billing errors are short machine-generated messages; anything longer
+  // than BILLING_ERROR_MAX_LENGTH is almost certainly normal assistant text that
+  // happens to mention billing/402 topics.  Return false to avoid false positives.
   if (raw.length > BILLING_ERROR_MAX_LENGTH) {
-    return BILLING_ERROR_HARD_402_RE.test(value);
+    return false;
   }
   if (matchesErrorPatterns(value, ERROR_PATTERNS.billing)) {
     return true;
