@@ -30,6 +30,30 @@ export type BrowserSsrFPolicyConfig = {
    */
   hostnameAllowlist?: string[];
 };
+export type BrowserMcpConfig = {
+  /**
+   * Enable the Chrome DevTools MCP preset for agent sessions. Default: false.
+   * Requires browser.enabled=true.
+   * Chrome DevTools MCP access is disabled when browser.evaluateEnabled=false, including
+   * explicit ACPX mcpServers["chrome-devtools"] overrides.
+   * Chrome DevTools MCP access is also disabled when browser.ssrfPolicy blocks private-network
+   * navigation or configures a hostname allowlist, because DevTools MCP cannot enforce those guards.
+   */
+  enabled?: boolean;
+  /**
+   * Tool exposure mode.
+   * - "full": all 29 DevTools MCP tools (input, navigation, debugging, performance, network, emulation).
+   * - "slim": 3 essential tools only (navigate, evaluate_script, take_screenshot).
+   *   Chrome DevTools MCP access respects browser.evaluateEnabled because slim mode includes evaluate_script.
+   * Default: "full"
+   */
+  mode?: "full" | "slim";
+  /**
+   * Chrome channel to connect to.
+   * Default: "stable". Use "beta", "canary", or "dev" for pre-release Chrome builds.
+   */
+  channel?: "stable" | "beta" | "canary" | "dev";
+};
 export type BrowserConfig = {
   enabled?: boolean;
   /** If false, disable browser act:evaluate (arbitrary JS). Default: true */
@@ -66,6 +90,8 @@ export type BrowserConfig = {
    * Example: ["--window-size=1920,1080", "--disable-infobars"]
    */
   extraArgs?: string[];
+  /** Chrome DevTools MCP server integration for agent sessions. */
+  mcp?: BrowserMcpConfig;
   /**
    * Bind address for the Chrome extension relay server.
    * Default: "127.0.0.1". Set to "0.0.0.0" for WSL2 or other environments where
