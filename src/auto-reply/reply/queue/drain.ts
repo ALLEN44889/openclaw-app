@@ -11,6 +11,7 @@ import {
   waitForQueueDebounce,
 } from "../../../utils/queue-helpers.js";
 import { isRoutableChannel } from "../route-reply.js";
+import { markFollowupRunsDelivered } from "./enqueue.js";
 import { FOLLOWUP_QUEUES } from "./state.js";
 import type { FollowupRun } from "./types.js";
 
@@ -128,6 +129,7 @@ export function scheduleFollowupDrain(
             ...routing,
           });
           queue.items.splice(0, items.length);
+          markFollowupRunsDelivered(items, key);
           if (summary) {
             clearQueueSummaryState(queue);
           }
