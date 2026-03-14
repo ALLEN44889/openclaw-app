@@ -377,4 +377,23 @@ describe("spawnAndCollect", () => {
     expect(parsed.openclaw).toBe("keep-me");
     expect(parsed.shell).toBe("acp");
   });
+
+  it("strips CLAUDECODE env var to prevent nested-session detection", async () => {
+    stubProviderAuthEnv({});
+    process.env.CLAUDECODE = "1";
+    const result = await spawnAndCollect({
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stdout.write(JSON.stringify({claudecode:process.env.CLAUDECODE??"unset"}))',
+      ],
+      cwd: process.cwd(),
+    });
+    delete process.env.CLAUDECODE;
+
+    expect(result.code).toBe(0);
+    expect(result.error).toBeNull();
+    const parsed = JSON.parse(result.stdout) as { claudecode: string };
+    expect(parsed.claudecode).toBe("unset");
+  });
 });
