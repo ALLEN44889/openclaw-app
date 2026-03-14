@@ -33,6 +33,16 @@ const SENTINEL_FAST_RE = new RegExp(
     .join("|"),
 );
 
+// Session-recap blocks are XML-style context blocks injected for agent memory.
+const SESSION_RECAP_OPEN_LINE_RE = /^<\s*session[-_]recap\b[^<>]*>\s*$/i;
+const SESSION_RECAP_CLOSE_LINE_RE = /^<\s*\/\s*session[-_]recap\s*>\s*$/i;
+
+/** Returns true only when a `<session-recap>` open tag appears at the leading edge of the text. */
+function hasLeadingSessionRecap(text: string): boolean {
+  const firstLine = text.trimStart().split("\n", 1)[0] ?? "";
+  return SESSION_RECAP_OPEN_LINE_RE.test(firstLine);
+}
+
 function isInboundMetaSentinelLine(line: string): boolean {
   const trimmed = line.trim();
   return INBOUND_META_SENTINELS.some((sentinel) => sentinel === trimmed);
@@ -105,6 +115,32 @@ function stripTrailingUntrustedContextSuffix(lines: string[]): string[] {
   return lines;
 }
 
+function stripLeadingSessionRecapBlock(lines: string[]): string[] {
+  let i = 0;
+  while (i < lines.length && lines[i]?.trim() === "") {
+    i++;
+  }
+  if (i >= lines.length) {
+    return lines;
+  }
+  if (!SESSION_RECAP_OPEN_LINE_RE.test(lines[i] ?? "")) {
+    return lines;
+  }
+  i++;
+  while (i < lines.length && !SESSION_RECAP_CLOSE_LINE_RE.test(lines[i] ?? "")) {
+    i++;
+  }
+  // Closing tag never found — unterminated block; preserve original text.
+  if (i >= lines.length) {
+    return lines;
+  }
+  i++;
+  while (i < lines.length && lines[i]?.trim() === "") {
+    i++;
+  }
+  return lines.slice(i);
+}
+
 /**
  * Remove all injected inbound metadata prefix blocks from `text`.
  *
@@ -121,11 +157,20 @@ function stripTrailingUntrustedContextSuffix(lines: string[]): string[] {
  * (fast path — zero allocation).
  */
 export function stripInboundMetadata(text: string): string {
-  if (!text || !SENTINEL_FAST_RE.test(text)) {
+  if (!text) {
     return text;
   }
 
-  const lines = text.split("\n");
+  const hasSentinels = SENTINEL_FAST_RE.test(text);
+  const hasSessionRecap = hasLeadingSessionRecap(text);
+  if (!hasSentinels && !hasSessionRecap) {
+    return text;
+  }
+
+  let lines = text.split("\n");
+  if (hasSessionRecap) {
+    lines = stripLeadingSessionRecapBlock(lines);
+  }
   const result: string[] = [];
   let inMetaBlock = false;
   let inFencedJson = false;
@@ -178,11 +223,26 @@ export function stripInboundMetadata(text: string): string {
 }
 
 export function stripLeadingInboundMetadata(text: string): string {
-  if (!text || !SENTINEL_FAST_RE.test(text)) {
+  if (!text) {
     return text;
   }
 
-  const lines = text.split("\n");
+  const hasSentinels = SENTINEL_FAST_RE.test(text);
+  const hasSessionRecap = hasLeadingSessionRecap(text);
+  if (!hasSentinels && !hasSessionRecap) {
+    return text;
+  }
+
+  let lines = text.split("\n");
+  if (hasSessionRecap) {
+    lines = stripLeadingSessionRecapBlock(lines);
+  }
+
+  if (!hasSentinels) {
+    const strippedNoLeading = stripTrailingUntrustedContextSuffix(lines);
+    return strippedNoLeading.join("\n");
+  }
+
   let index = 0;
 
   while (index < lines.length && lines[index] === "") {

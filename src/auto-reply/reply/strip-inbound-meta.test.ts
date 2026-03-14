@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { extractInboundSenderLabel, stripInboundMetadata } from "./strip-inbound-meta.js";
+import {
+  extractInboundSenderLabel,
+  stripInboundMetadata,
+  stripLeadingInboundMetadata,
+} from "./strip-inbound-meta.js";
 
 const CONV_BLOCK = `Conversation info (untrusted metadata):
 \`\`\`json
@@ -117,6 +121,91 @@ Real user content`;
 name: test
 Hello from user`;
     expect(stripInboundMetadata(input)).toBe(input);
+  });
+
+  it("strips leading <session-recap> block", () => {
+    const input = `<session-recap>
+<summary>Found 10 recent items across 3 categories</summary>
+<ledger-items count="2">
+  <item path="ledger/2026-03-09.md">
+    <title>ledger/2026-03-09.md</title>
+  </item>
+</ledger-items>
+</session-recap>
+
+What is the weather today?`;
+    expect(stripInboundMetadata(input)).toBe("What is the weather today?");
+  });
+
+  it("strips leading <session_recap> block (underscore variant)", () => {
+    const input = `<session_recap>
+<summary>Session context</summary>
+</session_recap>
+
+Hello!`;
+    expect(stripInboundMetadata(input)).toBe("Hello!");
+  });
+
+  it("does not strip <session-recap> when it appears mid-message", () => {
+    const input = `Here is some text
+<session-recap>
+<summary>data</summary>
+</session-recap>
+More text`;
+    expect(stripInboundMetadata(input)).toBe(input);
+  });
+
+  it("preserves content when <session-recap> block is unterminated (no closing tag)", () => {
+    const input = `<session-recap>
+<summary>Found 10 recent items</summary>
+Some more context that never ends
+
+What is the weather today?`;
+    expect(stripInboundMetadata(input)).toBe(input);
+  });
+
+  it("preserves content when <session_recap> block is unterminated (underscore variant)", () => {
+    const input = `<session_recap>
+<summary>Session context</summary>
+Hello!`;
+    expect(stripInboundMetadata(input)).toBe(input);
+  });
+
+  it("strips session-recap combined with JSON sentinel blocks", () => {
+    const input = `<session-recap>
+<summary>recap</summary>
+</session-recap>
+
+${CONV_BLOCK}
+
+User message`;
+    expect(stripInboundMetadata(input)).toBe("User message");
+  });
+});
+
+describe("stripLeadingInboundMetadata", () => {
+  it("strips leading <session-recap> block", () => {
+    const input = `<session-recap>
+<summary>Found items</summary>
+</session-recap>
+
+What time is it?`;
+    expect(stripLeadingInboundMetadata(input)).toBe("What time is it?");
+  });
+
+  it("does not strip <session-recap> mid-message", () => {
+    const input = `Hello
+<session-recap>
+<summary>data</summary>
+</session-recap>`;
+    expect(stripLeadingInboundMetadata(input)).toBe(input);
+  });
+
+  it("preserves content when leading <session-recap> has no closing tag", () => {
+    const input = `<session-recap>
+<summary>Found items</summary>
+What time is it?`;
+    expect(stripLeadingInboundMetadata(input)).toBe(input);
   });
 });
 
