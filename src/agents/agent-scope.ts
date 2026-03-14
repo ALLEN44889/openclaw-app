@@ -220,14 +220,23 @@ export function resolveRunModelFallbacksOverride(params: {
   cfg: OpenClawConfig | undefined;
   agentId?: string | null;
   sessionKey?: string | null;
+  hasSessionModelOverride?: boolean;
 }): string[] | undefined {
   if (!params.cfg) {
     return undefined;
   }
-  return resolveAgentModelFallbacksOverride(
-    params.cfg,
-    resolveFallbackAgentId({ agentId: params.agentId, sessionKey: params.sessionKey }),
-  );
+  const agentId = resolveFallbackAgentId({
+    agentId: params.agentId,
+    sessionKey: params.sessionKey,
+  });
+  if (params.hasSessionModelOverride && agentId) {
+    return resolveEffectiveModelFallbacks({
+      cfg: params.cfg,
+      agentId,
+      hasSessionModelOverride: true,
+    });
+  }
+  return resolveAgentModelFallbacksOverride(params.cfg, agentId);
 }
 
 export function hasConfiguredModelFallbacks(params: {

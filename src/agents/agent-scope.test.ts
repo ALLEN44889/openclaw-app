@@ -269,6 +269,37 @@ describe("resolveAgentConfig", () => {
     ).toEqual(["openai/gpt-5.2"]);
   });
 
+  it("uses resolveEffectiveModelFallbacks when hasSessionModelOverride is true", () => {
+    const cfg: OpenClawConfig = {
+      agents: {
+        defaults: {
+          model: {
+            fallbacks: ["openai/gpt-4.1"],
+          },
+        },
+        list: [{ id: "main" }],
+      },
+    };
+    // Without session override: no per-agent override, returns undefined (use defaults via resolveFallbackCandidates)
+    expect(
+      resolveRunModelFallbacksOverride({
+        cfg,
+        agentId: "main",
+        sessionKey: "agent:main:session",
+      }),
+    ).toBeUndefined();
+
+    // With session override: returns the default fallbacks explicitly so resolveFallbackCandidates uses them
+    expect(
+      resolveRunModelFallbacksOverride({
+        cfg,
+        agentId: "main",
+        sessionKey: "agent:main:session",
+        hasSessionModelOverride: true,
+      }),
+    ).toEqual(["openai/gpt-4.1"]);
+  });
+
   it("computes whether any model fallbacks are configured via shared helper", () => {
     const cfgDefaultsOnly: OpenClawConfig = {
       agents: {

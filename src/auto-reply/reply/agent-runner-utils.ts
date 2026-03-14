@@ -164,6 +164,7 @@ export function resolveModelFallbackOptions(run: FollowupRun["run"]) {
       cfg: run.config,
       agentId: run.agentId,
       sessionKey: run.sessionKey,
+      hasSessionModelOverride: run.hasSessionModelOverride,
     }),
   };
 }
