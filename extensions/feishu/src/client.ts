@@ -158,13 +158,27 @@ export function createFeishuWSClient(account: ResolvedFeishuAccount): Lark.WSCli
   }
 
   const agent = getWsProxyAgent();
-  return new Lark.WSClient({
+  const client = new Lark.WSClient({
     appId,
     appSecret,
     domain: resolveDomain(domain),
     loggerLevel: Lark.LoggerLevel.info,
     ...(agent ? { agent } : {}),
   });
+
+  // Shorten the ping interval (default 120s) to detect broken connections faster.
+  // Ideally wsConfig would be passed in the WSClient constructor, but Lark SDK's
+  // IConstructorParams does not expose it — the SDK creates WSConfig internally
+  // during construction. Post-construction mutation via the private field is the
+  // only available approach without forking the SDK.
+  const wsConfig = (client as any).wsConfig;
+  if (wsConfig && typeof wsConfig.updateWs === "function") {
+    wsConfig.updateWs({ pingInterval: 30_000 });
+  } else {
+    console.warn("[feishu] WSClient.wsConfig not available; ping settings not applied");
+  }
+
+  return client;
 }
 
 /**
