@@ -72,6 +72,8 @@ export type AgentCommandOpts = {
   spawnedBy?: SpawnedRunMetadata["spawnedBy"];
   deliveryTargetMode?: ChannelOutboundTargetMode;
   bestEffortDeliver?: boolean;
+  /** When true, omit the message tool from the agent turn's tool list. */
+  disableMessageTool?: boolean;
   abortSignal?: AbortSignal;
   lane?: string;
   runId?: string;

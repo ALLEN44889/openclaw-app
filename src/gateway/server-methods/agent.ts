@@ -188,6 +188,7 @@ export const agentHandlers: GatewayRequestHandlers = {
       idempotencyKey: string;
       timeout?: number;
       bestEffortDeliver?: boolean;
+      disableMessageTool?: boolean;
       label?: string;
       inputProvenance?: InputProvenance;
     };
@@ -607,6 +608,7 @@ export const agentHandlers: GatewayRequestHandlers = {
         spawnedBy: spawnedByValue,
         timeout: request.timeout?.toString(),
         bestEffortDeliver,
+        disableMessageTool: request.disableMessageTool,
         messageChannel: originMessageChannel,
         runId,
         lane: request.lane,
