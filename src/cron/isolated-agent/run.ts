@@ -34,6 +34,7 @@ import { resolveAgentTimeoutMs } from "../../agents/timeout.js";
 import { deriveSessionTotalTokens, hasNonzeroUsage } from "../../agents/usage.js";
 import { ensureAgentWorkspace } from "../../agents/workspace.js";
 import {
+  type ElevatedLevel,
   normalizeThinkLevel,
   normalizeVerboseLevel,
   supportsXHighThinking,
@@ -525,6 +526,24 @@ export async function runCronIsolatedAgentTurn(params: {
   });
   const authProfileIdSource = cronSession.sessionEntry.authProfileOverrideSource;
 
+  // Resolve elevated permissions for cron sessions, mirroring the inbound
+  // auto-reply path (get-reply-directives.ts / get-reply-run.ts).  Cron jobs
+  // are trusted local automation (senderIsOwner), so the allowFrom
+  // sender-identity gate is not applicable -- only config enablement matters.
+  const globalElevatedEnabled = cfgWithAgentDefaults.tools?.elevated?.enabled !== false;
+  const agentElevatedCfg = resolveAgentConfig(cfgWithAgentDefaults, agentId)?.tools?.elevated;
+  const agentElevatedEnabled = agentElevatedCfg?.enabled !== false;
+  const elevatedEnabled = globalElevatedEnabled && agentElevatedEnabled;
+  const elevatedAllowed = elevatedEnabled;
+  const resolvedElevatedLevel: ElevatedLevel = elevatedAllowed
+    ? ((agentCfg?.elevatedDefault as ElevatedLevel | undefined) ?? "on")
+    : "off";
+  const bashElevated = {
+    enabled: elevatedEnabled,
+    allowed: elevatedAllowed,
+    defaultLevel: resolvedElevatedLevel,
+  };
+
   let runResult: Awaited<ReturnType<typeof runEmbeddedPiAgent>> | undefined;
   let fallbackProvider = provider;
   let fallbackModel = model;
@@ -625,6 +644,7 @@ export async function runCronIsolatedAgentTurn(params: {
               sessionEntry: cronSession.sessionEntry,
             }).enabled,
             verboseLevel: resolvedVerboseLevel,
+            bashElevated,
             timeoutMs,
             bootstrapContextMode: agentPayload?.lightContext ? "lightweight" : undefined,
             bootstrapContextRunKind: "cron",
