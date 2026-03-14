@@ -81,6 +81,9 @@ export function shouldIncludeSkill(params: {
   if (skillConfig?.enabled === false) {
     return false;
   }
+  if (skillConfig?.enabled === true) {
+    return isBundledSkillAllowed(entry, allowBundled);
+  }
   if (!isBundledSkillAllowed(entry, allowBundled)) {
     return false;
   }
