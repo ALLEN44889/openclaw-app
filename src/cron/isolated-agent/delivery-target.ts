@@ -6,7 +6,10 @@ import {
   resolveAgentMainSessionKey,
   resolveStorePath,
 } from "../../config/sessions.js";
-import { resolveMessageChannelSelection } from "../../infra/outbound/channel-selection.js";
+import {
+  listConfiguredMessageChannels,
+  resolveMessageChannelSelection,
+} from "../../infra/outbound/channel-selection.js";
 import { maybeResolveIdLikeTarget } from "../../infra/outbound/target-resolver.js";
 import type { OutboundChannel } from "../../infra/outbound/targets.js";
 import {
@@ -84,6 +87,13 @@ export async function resolveDeliveryTarget(
         channelResolutionError = new Error(
           `${detail} Set delivery.channel explicitly or use a main session with a previous channel.`,
         );
+        // When multiple channels are configured, use the first one as a
+        // fallback so the agent runs with a valid messageChannel even though
+        // auto-delivery target resolution will still fail.
+        const configured = await listConfiguredMessageChannels(cfg);
+        if (configured.length > 0) {
+          fallbackChannel = configured[0];
+        }
       }
     }
   }
