@@ -8,21 +8,26 @@ type MatrixBotSdkMockParams = {
   includeVerboseLogService?: boolean;
 };
 
-type ConsoleLoggerMock = {
-  trace: Mock;
-  debug: Mock;
-  info: Mock;
-  warn: Mock;
-  error: Mock;
-};
-
-export function createMatrixBotSdkMock(params: MatrixBotSdkMockParams = {}): {
-  ConsoleLogger: new () => ConsoleLoggerMock;
+type MatrixBotSdkMock = {
+  ConsoleLogger: new () => {
+    trace: Mock<() => void>;
+    debug: Mock<() => void>;
+    info: Mock<() => void>;
+    warn: Mock<() => void>;
+    error: Mock<() => void>;
+  };
   MatrixClient: unknown;
-  LogService: { setLogger: Mock; warn?: Mock; info?: Mock; debug?: Mock };
+  LogService: {
+    setLogger: Mock<() => void>;
+    warn?: Mock<() => void>;
+    info?: Mock<() => void>;
+    debug?: Mock<() => void>;
+  };
   SimpleFsStorageProvider: unknown;
   RustSdkCryptoStorageProvider: unknown;
-} {
+};
+
+export function createMatrixBotSdkMock(params: MatrixBotSdkMockParams = {}): MatrixBotSdkMock {
   return {
     ConsoleLogger: class {
       trace: Mock = vi.fn();

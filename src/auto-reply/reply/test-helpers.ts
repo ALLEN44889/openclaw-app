@@ -27,7 +27,7 @@ export function createMockFollowupRun(
     enqueuedAt: Date.now(),
     originatingTo: "channel:C1",
     run: {
-      agentId: "default",
+      agentId: "agent",
       agentDir: "/tmp/agent",
       sessionId: "session",
       sessionKey: "main",
@@ -36,7 +36,10 @@ export function createMockFollowupRun(
       sessionFile: "/tmp/session.jsonl",
       workspaceDir: "/tmp",
       config: {},
-      skillsSnapshot: { prompt: "", skills: [] },
+      skillsSnapshot: {
+        prompt: "",
+        skills: [],
+      },
       provider: "anthropic",
       model: "claude",
       thinkLevel: "low",
