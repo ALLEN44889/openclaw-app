@@ -39,6 +39,9 @@ function pickWatchdogProfile(
     if (typeof value !== "number" || !Number.isFinite(value)) {
       return defaults.maxMs;
     }
+    if (value === 0) {
+      return 0;
+    }
     return Math.max(CLI_WATCHDOG_MIN_TIMEOUT_MS, Math.floor(value));
   })();
 
@@ -64,6 +67,9 @@ export function resolveCliNoOutputTimeoutMs(params: {
   const cap = Math.max(CLI_WATCHDOG_MIN_TIMEOUT_MS, params.timeoutMs - 1_000);
   if (profile.noOutputTimeoutMs !== undefined) {
     return Math.min(profile.noOutputTimeoutMs, cap);
+  }
+  if (profile.maxMs === 0) {
+    return cap;
   }
   const computed = Math.floor(params.timeoutMs * profile.noOutputTimeoutRatio);
   const bounded = Math.min(profile.maxMs, Math.max(profile.minMs, computed));
