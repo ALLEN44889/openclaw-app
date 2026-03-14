@@ -7,14 +7,6 @@ import { resolveProfileContext } from "./agent.shared.js";
 import type { BrowserRequest, BrowserResponse, BrowserRouteRegistrar } from "./types.js";
 import { getProfileContext, jsonError, toStringOrEmpty } from "./utils.js";
 
-function handleBrowserRouteError(res: BrowserResponse, err: unknown) {
-  const mapped = toBrowserErrorResponse(err);
-  if (mapped) {
-    return jsonError(res, mapped.status, mapped.message);
-  }
-  jsonError(res, 500, String(err));
-}
-
 async function withBasicProfileRoute(params: {
   req: BrowserRequest;
   res: BrowserResponse;
@@ -28,21 +20,11 @@ async function withBasicProfileRoute(params: {
   try {
     await params.run(profileCtx);
   } catch (err) {
-    return handleBrowserRouteError(params.res, err);
-  }
-}
-
-async function withProfilesServiceMutation(params: {
-  res: BrowserResponse;
-  ctx: BrowserRouteContext;
-  run: (service: ReturnType<typeof createBrowserProfilesService>) => Promise<unknown>;
-}) {
-  try {
-    const service = createBrowserProfilesService(params.ctx);
-    const result = await params.run(service);
-    params.res.json(result);
-  } catch (err) {
-    return handleBrowserRouteError(params.res, err);
+    const mapped = toBrowserErrorResponse(err);
+    if (mapped) {
+      return jsonError(params.res, mapped.status, mapped.message);
+    }
+    jsonError(params.res, 500, String(err));
   }
 }
 
@@ -184,22 +166,27 @@ export function registerBrowserBasicRoutes(app: BrowserRouteRegistrar, ctx: Brow
       return jsonError(res, 400, "name is required");
     }
 
-    await withProfilesServiceMutation({
-      res,
-      ctx,
-      run: async (service) =>
-        await service.createProfile({
-          name,
-          color: color || undefined,
-          cdpUrl: cdpUrl || undefined,
-          driver:
-            driver === "extension"
-              ? "extension"
-              : driver === "existing-session"
-                ? "existing-session"
-                : undefined,
-        }),
-    });
+    try {
+      const service = createBrowserProfilesService(ctx);
+      const result = await service.createProfile({
+        name,
+        color: color || undefined,
+        cdpUrl: cdpUrl || undefined,
+        driver:
+          driver === "extension"
+            ? "extension"
+            : driver === "existing-session"
+              ? "existing-session"
+              : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      const mapped = toBrowserErrorResponse(err);
+      if (mapped) {
+        return jsonError(res, mapped.status, mapped.message);
+      }
+      jsonError(res, 500, String(err));
+    }
   });
 
   // Delete a profile
@@ -209,10 +196,16 @@ export function registerBrowserBasicRoutes(app: BrowserRouteRegistrar, ctx: Brow
       return jsonError(res, 400, "profile name is required");
     }
 
-    await withProfilesServiceMutation({
-      res,
-      ctx,
-      run: async (service) => await service.deleteProfile(name),
-    });
+    try {
+      const service = createBrowserProfilesService(ctx);
+      const result = await service.deleteProfile(name);
+      res.json(result);
+    } catch (err) {
+      const mapped = toBrowserErrorResponse(err);
+      if (mapped) {
+        return jsonError(res, mapped.status, mapped.message);
+      }
+      jsonError(res, 500, String(err));
+    }
   });
 }

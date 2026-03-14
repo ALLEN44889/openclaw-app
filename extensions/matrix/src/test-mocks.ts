@@ -1,5 +1,5 @@
-import type { Mock } from "vitest";
 import { vi } from "vitest";
+import type { Mock } from "vitest";
 
 type MatrixBotSdkMockParams = {
   matrixClient?: unknown;
@@ -30,20 +30,20 @@ type MatrixBotSdkMock = {
 export function createMatrixBotSdkMock(params: MatrixBotSdkMockParams = {}): MatrixBotSdkMock {
   return {
     ConsoleLogger: class {
-      trace = vi.fn();
-      debug = vi.fn();
-      info = vi.fn();
-      warn = vi.fn();
-      error = vi.fn();
+      trace: Mock = vi.fn();
+      debug: Mock = vi.fn();
+      info: Mock = vi.fn();
+      warn: Mock = vi.fn();
+      error: Mock = vi.fn();
     },
     MatrixClient: params.matrixClient ?? class {},
     LogService: {
-      setLogger: vi.fn(),
+      setLogger: vi.fn() as Mock,
       ...(params.includeVerboseLogService
         ? {
-            warn: vi.fn(),
-            info: vi.fn(),
-            debug: vi.fn(),
+            warn: vi.fn() as Mock,
+            info: vi.fn() as Mock,
+            debug: vi.fn() as Mock,
           }
         : {}),
     },

@@ -298,7 +298,12 @@ const voiceCallPlugin = {
           await respondToCallMessageAction({
             requestParams: params,
             respond,
-            action: (request) => request.rt.manager.continueCall(request.callId, request.message),
+            action: (request) => {
+              const rt = (request as { rt: VoiceCallRuntime }).rt;
+              const callId = (request as { callId: string }).callId;
+              const message = (request as { message: string }).message;
+              return rt.manager.continueCall(callId, message);
+            },
             failure: "continue failed",
             includeTranscript: true,
           });
@@ -315,7 +320,12 @@ const voiceCallPlugin = {
           await respondToCallMessageAction({
             requestParams: params,
             respond,
-            action: (request) => request.rt.manager.speak(request.callId, request.message),
+            action: (request) => {
+              const rt = (request as { rt: VoiceCallRuntime }).rt;
+              const callId = (request as { callId: string }).callId;
+              const message = (request as { message: string }).message;
+              return rt.manager.speak(callId, message);
+            },
             failure: "speak failed",
           });
         } catch (err) {

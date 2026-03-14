@@ -389,10 +389,10 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         baseOpts: buildTelegramSendOptions({
           cfg,
           mediaLocalRoots,
-          accountId,
-          replyToId,
-          threadId,
-          silent,
+          accountId: accountId ?? undefined,
+          replyToId: replyToId ?? undefined,
+          threadId: threadId != null ? String(threadId) : undefined,
+          silent: silent ?? undefined,
         }),
       });
       return { channel: "telegram", ...result };
@@ -402,11 +402,11 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         cfg,
         to,
         text,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
-        threadId,
-        silent,
+        replyToId: replyToId ?? undefined,
+        threadId: threadId != null ? String(threadId) : undefined,
+        silent: silent ?? undefined,
       });
       return { channel: "telegram", ...result };
     },
@@ -428,11 +428,11 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         text,
         mediaUrl,
         mediaLocalRoots,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
-        threadId,
-        silent,
+        replyToId: replyToId ?? undefined,
+        threadId: threadId != null ? String(threadId) : undefined,
+        silent: silent ?? undefined,
       });
       return { channel: "telegram", ...result };
     },
@@ -458,8 +458,8 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
     probeAccount: async ({ account, timeoutMs }) =>
       getTelegramRuntime().channel.telegram.probeTelegram(account.token, timeoutMs, {
         accountId: account.accountId,
-        proxyUrl: account.config.proxy,
-        network: account.config.network,
+        proxyUrl: account.config.proxy ?? undefined,
+        network: account.config.network ?? undefined,
       }),
     auditAccount: async ({ account, timeoutMs, probe, cfg }) => {
       const groups =
@@ -485,8 +485,8 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         token: account.token,
         botId,
         groupIds,
-        proxyUrl: account.config.proxy,
-        network: account.config.network,
+        proxyUrl: account.config.proxy ?? undefined,
+        network: account.config.network ?? undefined,
         timeoutMs,
       });
       return { ...audit, unresolvedGroups, hasWildcardUnmentionedGroups };
@@ -552,8 +552,8 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
       try {
         const probe = await getTelegramRuntime().channel.telegram.probeTelegram(token, 2500, {
           accountId: account.accountId,
-          proxyUrl: account.config.proxy,
-          network: account.config.network,
+          proxyUrl: account.config.proxy ?? undefined,
+          network: account.config.network ?? undefined,
         });
         const username = probe.ok ? probe.bot?.username?.trim() : null;
         if (username) {
@@ -572,12 +572,12 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         runtime: ctx.runtime,
         abortSignal: ctx.abortSignal,
         useWebhook: Boolean(account.config.webhookUrl),
-        webhookUrl: account.config.webhookUrl,
-        webhookSecret: account.config.webhookSecret,
-        webhookPath: account.config.webhookPath,
-        webhookHost: account.config.webhookHost,
-        webhookPort: account.config.webhookPort,
-        webhookCertPath: account.config.webhookCertPath,
+        webhookUrl: account.config.webhookUrl ?? undefined,
+        webhookSecret: account.config.webhookSecret ?? undefined,
+        webhookPath: account.config.webhookPath ?? undefined,
+        webhookHost: account.config.webhookHost ?? undefined,
+        webhookPort: account.config.webhookPort != null ? account.config.webhookPort : undefined,
+        webhookCertPath: account.config.webhookCertPath ?? undefined,
       });
     },
     logoutAccount: async ({ accountId, cfg }) => {

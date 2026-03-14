@@ -53,22 +53,6 @@ function expectDmMessagePreviewViaSendMessage(
   expect(api.editMessageText).not.toHaveBeenCalled();
 }
 
-async function createDmDraftTransportStream(params: {
-  api?: ReturnType<typeof createMockDraftApi>;
-  previewTransport?: "draft" | "message";
-  warn?: (message: string) => void;
-}) {
-  const api = params.api ?? createMockDraftApi();
-  const stream = createDraftStream(api, {
-    thread: { id: 42, scope: "dm" },
-    previewTransport: params.previewTransport ?? "draft",
-    ...(params.warn ? { warn: params.warn } : {}),
-  });
-  stream.update("Hello");
-  await stream.flush();
-  return { api, stream };
-}
-
 function createForceNewMessageHarness(params: { throttleMs?: number } = {}) {
   const api = createMockDraftApi();
   api.sendMessage
@@ -155,7 +139,14 @@ describe("createTelegramDraftStream", () => {
   });
 
   it("supports forcing message transport in dm threads", async () => {
-    const { api } = await createDmDraftTransportStream({ previewTransport: "message" });
+    const api = createMockDraftApi();
+    const stream = createDraftStream(api, {
+      thread: { id: 42, scope: "dm" },
+      previewTransport: "message",
+    });
+
+    stream.update("Hello");
+    await stream.flush();
 
     expectDmMessagePreviewViaSendMessage(api);
     expect(api.sendMessageDraft).not.toHaveBeenCalled();
@@ -165,7 +156,14 @@ describe("createTelegramDraftStream", () => {
     const api = createMockDraftApi();
     delete (api as { sendMessageDraft?: unknown }).sendMessageDraft;
     const warn = vi.fn();
-    await createDmDraftTransportStream({ api, warn });
+    const stream = createDraftStream(api, {
+      thread: { id: 42, scope: "dm" },
+      previewTransport: "draft",
+      warn,
+    });
+
+    stream.update("Hello");
+    await stream.flush();
 
     expectDmMessagePreviewViaSendMessage(api);
     expect(warn).toHaveBeenCalledWith(
@@ -181,7 +179,14 @@ describe("createTelegramDraftStream", () => {
       ),
     );
     const warn = vi.fn();
-    const { stream } = await createDmDraftTransportStream({ api, warn });
+    const stream = createDraftStream(api, {
+      thread: { id: 42, scope: "dm" },
+      previewTransport: "draft",
+      warn,
+    });
+
+    stream.update("Hello");
+    await stream.flush();
 
     expect(api.sendMessageDraft).toHaveBeenCalledTimes(1);
     expect(api.sendMessage).toHaveBeenCalledWith(123, "Hello", { message_thread_id: 42 });
@@ -487,30 +492,32 @@ describe("createTelegramDraftStream", () => {
     expect(stream.sendMayHaveLanded?.()).toBe(true);
   });
 
-  async function expectSendMayHaveLandedStateAfterFirstFailure(error: Error, expected: boolean) {
+  it("clears sendMayHaveLanded on pre-connect first preview send failures", async () => {
     const api = createMockDraftApi();
-    api.sendMessage.mockRejectedValueOnce(error);
+    api.sendMessage.mockRejectedValueOnce(
+      Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+    );
     const stream = createDraftStream(api);
 
     stream.update("Hello");
     await stream.flush();
 
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
-    expect(stream.sendMayHaveLanded?.()).toBe(expected);
-  }
-
-  it("clears sendMayHaveLanded on pre-connect first preview send failures", async () => {
-    await expectSendMayHaveLandedStateAfterFirstFailure(
-      Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
-      false,
-    );
+    expect(stream.sendMayHaveLanded?.()).toBe(false);
   });
 
   it("clears sendMayHaveLanded on Telegram 4xx client rejections", async () => {
-    await expectSendMayHaveLandedStateAfterFirstFailure(
+    const api = createMockDraftApi();
+    api.sendMessage.mockRejectedValueOnce(
       Object.assign(new Error("403: Forbidden"), { error_code: 403 }),
-      false,
     );
+    const stream = createDraftStream(api);
+
+    stream.update("Hello");
+    await stream.flush();
+
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(stream.sendMayHaveLanded?.()).toBe(false);
   });
 
   it("supports rendered previews with parse_mode", async () => {

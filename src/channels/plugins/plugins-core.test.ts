@@ -410,43 +410,33 @@ describe("resolveChannelConfigWrites", () => {
 });
 
 describe("authorizeConfigWrite", () => {
-  function expectConfigWriteBlocked(params: {
-    disabledAccountId: string;
-    reason: "target-disabled" | "origin-disabled";
-    blockedScope: "target" | "origin";
-  }) {
+  it("blocks when a target account disables writes", () => {
+    const cfg = makeSlackConfigWritesCfg("work");
     expect(
       authorizeConfigWrite({
-        cfg: makeSlackConfigWritesCfg(params.disabledAccountId),
+        cfg,
         origin: { channelId: "slack", accountId: "default" },
         target: resolveExplicitConfigWriteTarget({ channelId: "slack", accountId: "work" }),
       }),
     ).toEqual({
       allowed: false,
-      reason: params.reason,
-      blockedScope: {
-        kind: params.blockedScope,
-        scope: {
-          channelId: "slack",
-          accountId: params.blockedScope === "target" ? "work" : "default",
-        },
-      },
-    });
-  }
-
-  it("blocks when a target account disables writes", () => {
-    expectConfigWriteBlocked({
-      disabledAccountId: "work",
       reason: "target-disabled",
-      blockedScope: "target",
+      blockedScope: { kind: "target", scope: { channelId: "slack", accountId: "work" } },
     });
   });
 
   it("blocks when the origin account disables writes", () => {
-    expectConfigWriteBlocked({
-      disabledAccountId: "default",
+    const cfg = makeSlackConfigWritesCfg("default");
+    expect(
+      authorizeConfigWrite({
+        cfg,
+        origin: { channelId: "slack", accountId: "default" },
+        target: resolveExplicitConfigWriteTarget({ channelId: "slack", accountId: "work" }),
+      }),
+    ).toEqual({
+      allowed: false,
       reason: "origin-disabled",
-      blockedScope: "origin",
+      blockedScope: { kind: "origin", scope: { channelId: "slack", accountId: "default" } },
     });
   });
 

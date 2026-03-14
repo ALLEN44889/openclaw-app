@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Mock } from "vitest";
 import { vi } from "vitest";
+import type { Mock } from "vitest";
 
 export type RegisteredRoute = {
   path: string;

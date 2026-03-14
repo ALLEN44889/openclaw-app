@@ -18,7 +18,8 @@ import { renderOverviewAttention } from "./overview-attention.ts";
 import { renderOverviewCards } from "./overview-cards.ts";
 import { renderOverviewEventLog } from "./overview-event-log.ts";
 import {
-  resolveAuthHintKind,
+  shouldShowAuthHint,
+  shouldShowAuthRequiredHint,
   shouldShowInsecureContextHint,
   shouldShowPairingHint,
 } from "./overview-hints.ts";
@@ -102,17 +103,15 @@ export function renderOverview(props: OverviewProps) {
   })();
 
   const authHint = (() => {
-    const authHintKind = resolveAuthHintKind({
-      connected: props.connected,
-      lastError: props.lastError,
-      lastErrorCode: props.lastErrorCode,
-      hasToken: Boolean(props.settings.token.trim()),
-      hasPassword: Boolean(props.password.trim()),
-    });
-    if (authHintKind == null) {
+    if (props.connected || !props.lastError) {
       return null;
     }
-    if (authHintKind === "required") {
+    if (!shouldShowAuthHint(props.connected, props.lastError, props.lastErrorCode)) {
+      return null;
+    }
+    const hasToken = Boolean(props.settings.token.trim());
+    const hasPassword = Boolean(props.password.trim());
+    if (shouldShowAuthRequiredHint(hasToken, hasPassword, props.lastErrorCode)) {
       return html`
         <div class="muted" style="margin-top: 8px">
           ${t("overview.auth.required")}

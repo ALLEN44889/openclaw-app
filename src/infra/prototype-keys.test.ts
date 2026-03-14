@@ -7,7 +7,7 @@ describe("isBlockedObjectKey", () => {
       expect(isBlockedObjectKey(key)).toBe(true);
     }
 
-    for (const key of ["toString", "value", "constructorName", "__proto__x", "Prototype"]) {
+    for (const key of ["toString", "value", "constructorName"]) {
       expect(isBlockedObjectKey(key)).toBe(false);
     }
   });

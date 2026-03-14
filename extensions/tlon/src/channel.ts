@@ -221,9 +221,17 @@ const tlonOutbound: ChannelOutboundAdapter = {
     return { ok: true, to: parsed.nest };
   },
   sendText: async ({ cfg, to, text, accountId, replyToId, threadId }) => {
-    const { account, parsed } = resolveOutboundContext({ cfg, accountId, to });
-    return withHttpPokeAccountApi(account, async (api) => {
-      const fromShip = normalizeShip(account.ship);
+    const { account, parsed } = resolveOutboundContext({
+      cfg,
+      accountId: accountId ?? undefined,
+      to,
+    });
+    const ship = account.ship!;
+    const url = account.url!;
+    const code = account.code!;
+    const accountNarrowed = { ...account, ship, url, code };
+    return withHttpPokeAccountApi(accountNarrowed, async (api) => {
+      const fromShip = normalizeShip(ship);
       if (parsed.kind === "dm") {
         return await sendDm({
           api,
@@ -238,24 +246,35 @@ const tlonOutbound: ChannelOutboundAdapter = {
         hostShip: parsed.hostShip,
         channelName: parsed.channelName,
         text,
-        replyToId: resolveReplyId(replyToId, threadId),
+        replyToId: resolveReplyId(
+          replyToId ?? undefined,
+          threadId != null ? String(threadId) : undefined,
+        ),
       });
     });
   },
   sendMedia: async ({ cfg, to, text, mediaUrl, accountId, replyToId, threadId }) => {
-    const { account, parsed } = resolveOutboundContext({ cfg, accountId, to });
+    const { account, parsed } = resolveOutboundContext({
+      cfg,
+      accountId: accountId ?? undefined,
+      to,
+    });
+    const ship = account.ship!;
+    const url = account.url!;
+    const code = account.code!;
+    const accountNarrowed = { ...account, ship, url, code };
 
     // Configure the API client for uploads
     configureClient({
-      shipUrl: account.url,
-      shipName: account.ship.replace(/^~/, ""),
+      shipUrl: url,
+      shipName: ship.replace(/^~/, ""),
       verbose: false,
-      getCode: async () => account.code,
+      getCode: async () => code,
     });
 
     const uploadedUrl = mediaUrl ? await uploadImageFromUrl(mediaUrl) : undefined;
-    return withHttpPokeAccountApi(account, async (api) => {
-      const fromShip = normalizeShip(account.ship);
+    return withHttpPokeAccountApi(accountNarrowed, async (api) => {
+      const fromShip = normalizeShip(ship);
       const story = buildMediaStory(text, uploadedUrl);
 
       if (parsed.kind === "dm") {
@@ -272,7 +291,10 @@ const tlonOutbound: ChannelOutboundAdapter = {
         hostShip: parsed.hostShip,
         channelName: parsed.channelName,
         story,
-        replyToId: resolveReplyId(replyToId, threadId),
+        replyToId: resolveReplyId(
+          replyToId ?? undefined,
+          threadId != null ? String(threadId) : undefined,
+        ),
       });
     });
   },
@@ -459,12 +481,13 @@ export const tlonPlugin: ChannelPlugin = {
       if (!account.configured || !account.ship || !account.url || !account.code) {
         return { ok: false, error: "Not configured" };
       }
+      const { url, code } = account;
       try {
         const ssrfPolicy = ssrfPolicyFromAllowPrivateNetwork(account.allowPrivateNetwork);
-        const cookie = await authenticate(account.url, account.code, { ssrfPolicy });
+        const cookie = await authenticate(url, code, { ssrfPolicy });
         // Simple probe - just verify we can reach /~/name
         const { response, release } = await urbitFetch({
-          baseUrl: account.url,
+          baseUrl: url,
           path: "/~/name",
           init: {
             method: "GET",

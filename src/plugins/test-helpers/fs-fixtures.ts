@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,8 +16,8 @@ export function mkdirSafeDir(dir: string) {
 }
 
 export function makeTrackedTempDir(prefix: string, trackedDirs: string[]) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), String(prefix) + "-"));
-  chmodSafeDir(dir);
+  const dir = path.join(os.tmpdir(), `${prefix}-${randomUUID()}`);
+  mkdirSafeDir(dir);
   trackedDirs.push(dir);
   return dir;
 }

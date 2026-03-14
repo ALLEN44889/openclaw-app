@@ -30,20 +30,16 @@ async function invokeSingleRunAbort({
   });
 }
 
-function createSingleAbortContext() {
-  return createChatAbortContext({
-    chatAbortControllers: new Map([
-      [
-        "run-1",
-        createActiveRun("main", { owner: { connId: "conn-owner", deviceId: "dev-owner" } }),
-      ],
-    ]),
-  });
-}
-
 describe("chat.abort authorization", () => {
   it("rejects explicit run aborts from other clients", async () => {
-    const context = createSingleAbortContext();
+    const context = createChatAbortContext({
+      chatAbortControllers: new Map([
+        [
+          "run-1",
+          createActiveRun("main", { owner: { connId: "conn-owner", deviceId: "dev-owner" } }),
+        ],
+      ]),
+    });
 
     const respond = await invokeSingleRunAbort({
       context,
@@ -108,7 +104,14 @@ describe("chat.abort authorization", () => {
   });
 
   it("allows operator.admin clients to bypass owner checks", async () => {
-    const context = createSingleAbortContext();
+    const context = createChatAbortContext({
+      chatAbortControllers: new Map([
+        [
+          "run-1",
+          createActiveRun("main", { owner: { connId: "conn-owner", deviceId: "dev-owner" } }),
+        ],
+      ]),
+    });
 
     const respond = await invokeSingleRunAbort({
       context,

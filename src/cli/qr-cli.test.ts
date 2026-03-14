@@ -104,12 +104,6 @@ function createLocalGatewayPasswordRefAuth(secretId: string) {
   };
 }
 
-function createLocalGatewayEnvPasswordRefAuth(secretId: string) {
-  return {
-    password: { source: "env", provider: "default", id: secretId },
-  };
-}
-
 describe("registerQrCli", () => {
   function createProgram() {
     const program = new Command();
@@ -133,18 +127,6 @@ describe("registerQrCli", () => {
       auth?: string;
       urlSource?: string;
     };
-  }
-
-  function expectLoggedSetupCode(url: string) {
-    const expected = encodePairingSetupCode({
-      url,
-      bootstrapToken: "bootstrap-123",
-    });
-    expect(runtime.log).toHaveBeenCalledWith(expected);
-  }
-
-  function expectLoggedLocalSetupCode() {
-    expectLoggedSetupCode("ws://gateway.local:18789");
   }
 
   function mockTailscaleStatusLookup() {
@@ -216,7 +198,11 @@ describe("registerQrCli", () => {
 
     await runQr(["--setup-code-only", "--token", "override-token"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
   });
 
   it("skips local password SecretRef resolution when --token override is provided", async () => {
@@ -228,7 +214,11 @@ describe("registerQrCli", () => {
 
     await runQr(["--setup-code-only", "--token", "override-token"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
   });
 
   it("resolves local gateway auth password SecretRefs before setup code generation", async () => {
@@ -241,7 +231,11 @@ describe("registerQrCli", () => {
 
     await runQr(["--setup-code-only"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
     expect(resolveCommandSecretRefsViaGateway).not.toHaveBeenCalled();
   });
 
@@ -255,7 +249,11 @@ describe("registerQrCli", () => {
 
     await runQr(["--setup-code-only"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
     expect(resolveCommandSecretRefsViaGateway).not.toHaveBeenCalled();
   });
 
@@ -264,13 +262,17 @@ describe("registerQrCli", () => {
       createLocalGatewayConfigWithAuth({
         mode: "token",
         token: "token-123",
-        ...createLocalGatewayEnvPasswordRefAuth("MISSING_LOCAL_GATEWAY_PASSWORD"),
+        password: { source: "env", provider: "default", id: "MISSING_LOCAL_GATEWAY_PASSWORD" },
       }),
     );
 
     await runQr(["--setup-code-only"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
     expect(resolveCommandSecretRefsViaGateway).not.toHaveBeenCalled();
   });
 
@@ -278,13 +280,17 @@ describe("registerQrCli", () => {
     vi.stubEnv("QR_INFERRED_GATEWAY_PASSWORD", "inferred-password");
     loadConfig.mockReturnValue(
       createLocalGatewayConfigWithAuth({
-        ...createLocalGatewayEnvPasswordRefAuth("QR_INFERRED_GATEWAY_PASSWORD"),
+        password: { source: "env", provider: "default", id: "QR_INFERRED_GATEWAY_PASSWORD" },
       }),
     );
 
     await runQr(["--setup-code-only"]);
 
-    expectLoggedLocalSetupCode();
+    const expected = encodePairingSetupCode({
+      url: "ws://gateway.local:18789",
+      bootstrapToken: "bootstrap-123",
+    });
+    expect(runtime.log).toHaveBeenCalledWith(expected);
     expect(resolveCommandSecretRefsViaGateway).not.toHaveBeenCalled();
   });
 
