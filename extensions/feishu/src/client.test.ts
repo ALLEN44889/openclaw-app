@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FeishuConfig, ResolvedFeishuAccount } from "./types.js";
 
+const updateWsMock = vi.hoisted(() => vi.fn());
+
 const wsClientCtorMock = vi.hoisted(() =>
   vi.fn(function wsClientCtor() {
-    return { connected: true };
+    return { connected: true, wsConfig: { updateWs: updateWsMock } };
   }),
 );
 const httpsProxyAgentCtorMock = vi.hoisted(() =>
@@ -64,8 +66,10 @@ const baseAccount: ResolvedFeishuAccount = {
   config: {} as FeishuConfig,
 };
 
-function firstWsClientOptions(): { agent?: unknown } {
-  const calls = wsClientCtorMock.mock.calls as unknown as Array<[options: { agent?: unknown }]>;
+function firstWsClientOptions(): { agent?: unknown; [key: string]: unknown } {
+  const calls = wsClientCtorMock.mock.calls as unknown as Array<
+    [options: { agent?: unknown; [key: string]: unknown }]
+  >;
   return calls[0]?.[0] ?? {};
 }
 
@@ -320,5 +324,32 @@ describe("createFeishuWSClient proxy handling", () => {
     expect(httpsProxyAgentCtorMock).toHaveBeenCalledWith("http://upper-http:8999");
     const options = firstWsClientOptions();
     expect(options.agent).toEqual({ proxyUrl: "http://upper-http:8999" });
+  });
+});
+
+describe("createFeishuWSClient wsConfig", () => {
+  it("configures wsConfig with a shorter pingInterval post-construction", () => {
+    createFeishuWSClient(baseAccount);
+
+    expect(updateWsMock).toHaveBeenCalledTimes(1);
+    expect(updateWsMock).toHaveBeenCalledWith({ pingInterval: 30_000 });
+  });
+
+  it("logs a warning when wsConfig is unavailable", () => {
+    wsClientCtorMock.mockImplementationOnce(
+      // @ts-expect-error -- intentionally omitting wsConfig to test the defensive guard
+      function noWsConfig() {
+        return { connected: true };
+      },
+    );
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    createFeishuWSClient(baseAccount);
+
+    expect(updateWsMock).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[feishu] WSClient.wsConfig not available; ping settings not applied",
+    );
+    warnSpy.mockRestore();
   });
 });
