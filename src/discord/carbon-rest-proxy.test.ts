@@ -14,7 +14,7 @@ const {
   const proxyFetchMock = vi.fn();
   const scheduleRateLimitMock = vi.fn();
   const updateBucketFromHeadersMock = vi.fn();
-  const waitForBucketMock = vi.fn(async () => undefined);
+  const waitForBucketMock = vi.fn(async (_routeKey: string) => undefined);
 
   class DiscordError extends Error {
     status: number;
@@ -125,7 +125,10 @@ describe("carbon rest proxy", () => {
       text: async () => JSON.stringify({ id: "user-1" }),
     } as Response);
 
-    attachFetchToCarbonRequestClient(rest, proxyFetchMock as unknown as typeof fetch);
+    attachFetchToCarbonRequestClient(
+      rest as unknown as Parameters<typeof attachFetchToCarbonRequestClient>[0],
+      proxyFetchMock as unknown as typeof fetch,
+    );
     const result = await rest.get("/users/@me");
 
     expect(result).toEqual({ id: "user-1" });
@@ -155,7 +158,10 @@ describe("carbon rest proxy", () => {
       text: async () => JSON.stringify({ message: "slow down", retry_after: 0.5 }),
     } as Response);
 
-    attachFetchToCarbonRequestClient(rest, proxyFetchMock as unknown as typeof fetch);
+    attachFetchToCarbonRequestClient(
+      rest as unknown as Parameters<typeof attachFetchToCarbonRequestClient>[0],
+      proxyFetchMock as unknown as typeof fetch,
+    );
 
     await expect(rest.put("/applications/app-id/commands", { body: [] })).rejects.toBeInstanceOf(
       RateLimitError,
@@ -176,7 +182,10 @@ describe("carbon rest proxy", () => {
       text: async () => JSON.stringify({ ok: true }),
     } as Response);
 
-    attachFetchToCarbonRequestClient(rest, proxyFetchMock as unknown as typeof fetch);
+    attachFetchToCarbonRequestClient(
+      rest as unknown as Parameters<typeof attachFetchToCarbonRequestClient>[0],
+      proxyFetchMock as unknown as typeof fetch,
+    );
     await rest.put("/channels/123/messages", { body: { content: "hello", files: [] } });
 
     expect(proxyFetchMock).toHaveBeenCalledWith(
