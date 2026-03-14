@@ -197,4 +197,41 @@ describe("carbon rest proxy", () => {
     const headers = proxyFetchMock.mock.calls[0]?.[1]?.headers as Headers;
     expect(headers.get("Content-Type")).toBe("application/json");
   });
+
+  it("serializes nested data.files payloads without flattening interaction callback bodies", async () => {
+    const { attachFetchToCarbonRequestClient } = await import("./carbon-rest-proxy.js");
+    const rest = new RequestClient("token-123");
+    proxyFetchMock.mockResolvedValue({
+      status: 200,
+      headers: new Headers(),
+      text: async () => JSON.stringify({ ok: true }),
+    } as Response);
+
+    attachFetchToCarbonRequestClient(
+      rest as unknown as Parameters<typeof attachFetchToCarbonRequestClient>[0],
+      proxyFetchMock as unknown as typeof fetch,
+    );
+    await rest.put("/channels/123/messages", {
+      body: {
+        type: 4,
+        data: {
+          content: "hello",
+          files: [{ data: "test payload", name: "hello.txt" }],
+        },
+      },
+    });
+
+    const requestBody = proxyFetchMock.mock.calls[0]?.[1]?.body;
+    expect(requestBody).toBeInstanceOf(FormData);
+    const formData = requestBody as FormData;
+    expect(formData.get("payload_json")).toBe(
+      JSON.stringify({
+        type: 4,
+        data: {
+          content: "hello",
+          attachments: [{ id: 0, filename: "hello.txt", description: undefined }],
+        },
+      }),
+    );
+  });
 });

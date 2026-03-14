@@ -89,29 +89,85 @@ function resolveFilePayload(
   return [];
 }
 
+type MultipartAttachment = { id: number; filename: string; description?: string };
+
+function resolveMultipartPayloadBody(body: unknown): {
+  payload: Record<string, unknown>;
+  attachments: MultipartAttachment[];
+} {
+  if (typeof body === "string") {
+    const attachments: MultipartAttachment[] = [];
+    return {
+      payload: { content: body, attachments },
+      attachments,
+    };
+  }
+  if (typeof body !== "object" || body === null) {
+    const attachments: MultipartAttachment[] = [];
+    return {
+      payload: { attachments },
+      attachments,
+    };
+  }
+  if ("files" in body && Array.isArray(body.files)) {
+    const attachments: MultipartAttachment[] = [];
+    return {
+      payload: {
+        ...(body as Record<string, unknown>),
+        files: undefined,
+        attachments,
+      },
+      attachments,
+    };
+  }
+  if (
+    "data" in body &&
+    typeof body.data === "object" &&
+    body.data !== null &&
+    "files" in body.data &&
+    Array.isArray(body.data.files)
+  ) {
+    const attachments: MultipartAttachment[] = [];
+    return {
+      payload: {
+        ...(body as Record<string, unknown>),
+        data: {
+          ...(body.data as Record<string, unknown>),
+          files: undefined,
+          attachments,
+        },
+      },
+      attachments,
+    };
+  }
+  const attachments: MultipartAttachment[] = [];
+  return {
+    payload: {
+      ...(body as Record<string, unknown>),
+      attachments,
+    },
+    attachments,
+  };
+}
+
 function buildBody(headers: Headers, data?: RequestData): BodyInit | undefined {
   if (data?.body == null) {
     return undefined;
   }
   if (hasFilePayload(data.body)) {
-    const payload: Record<string, unknown> & {
-      attachments: Array<{ id: number; filename: string; description?: string }>;
-    } =
-      typeof data.body === "string"
-        ? { content: data.body, attachments: [] }
-        : { ...(data.body as Record<string, unknown>), attachments: [] };
+    const { payload, attachments } = resolveMultipartPayloadBody(data.body);
     const formData = new FormData();
     const files = resolveFilePayload(data.body);
     for (const [index, file] of files.entries()) {
       const blob = file.data instanceof Blob ? file.data : new Blob([file.data]);
       formData.append(`files[${index}]`, blob, file.name);
-      payload.attachments.push({
+      attachments.push({
         id: index,
         filename: file.name,
         description: file.description,
       });
     }
-    formData.append("payload_json", JSON.stringify({ ...payload, files: undefined }));
+    formData.append("payload_json", JSON.stringify(payload));
     return formData;
   }
   headers.set("Content-Type", "application/json");
