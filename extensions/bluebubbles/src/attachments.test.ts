@@ -395,11 +395,10 @@ describe("sendBlueBubblesAttachment", () => {
     const bodyText = decodeBody(body);
     expect(bodyText).toContain('name="isAudioMessage"');
     expect(bodyText).toContain("true");
-    expect(bodyText).toContain('filename="voice.caf"');
+    expect(bodyText).toContain('filename="voice.mp3"');
     expect(bodyText).toContain('name="method"');
     expect(bodyText).toContain("private-api");
-    expect(execFileMock).toHaveBeenCalledTimes(1);
-    expect(execFileMock.mock.calls[0]?.[0]).toBe("ffmpeg");
+    expect(execFileMock).not.toHaveBeenCalled();
   });
 
   it("normalizes mp3 filenames for voice memos", async () => {
@@ -419,8 +418,8 @@ describe("sendBlueBubblesAttachment", () => {
 
     const body = mockFetch.mock.calls[0][1]?.body as Uint8Array;
     const bodyText = decodeBody(body);
-    expect(bodyText).toContain('filename="voice.caf"');
-    expect(bodyText).toContain('name="voice.caf"');
+    expect(bodyText).toContain('filename="voice.mp3"');
+    expect(bodyText).toContain('name="voice.mp3"');
   });
 
   it("throws when asVoice is true but media is not audio", async () => {
