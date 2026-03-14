@@ -144,6 +144,9 @@ export function spawnWithResolvedCommand(
     params.stripProviderAuthEnvVars ? listKnownProviderAuthEnvVarNames() : [],
   );
   childEnv.OPENCLAW_SHELL = "acp";
+  // Prevent nested-session detection: Claude Agent SDK refuses to start when
+  // CLAUDECODE is set (e.g. gateway launched from a Claude Code terminal).
+  delete childEnv.CLAUDECODE;
 
   return spawn(resolved.command, resolved.args, {
     cwd: params.cwd,
