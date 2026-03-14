@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { vi } from "vitest";
+import type { Mock } from "vitest";
 
 export type RegisteredRoute = {
   path: string;
@@ -11,7 +12,9 @@ export const registerPluginHttpRouteMock = vi.fn<(params: RegisteredRoute) => ()
   vi.fn(),
 );
 
-export const dispatchReplyWithBufferedBlockDispatcher = vi.fn().mockResolvedValue({ counts: {} });
+export const dispatchReplyWithBufferedBlockDispatcher: Mock = vi
+  .fn()
+  .mockResolvedValue({ counts: {} });
 
 async function readRequestBodyWithLimitForTest(req: IncomingMessage): Promise<string> {
   return await new Promise<string>((resolve, reject) => {

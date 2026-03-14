@@ -389,10 +389,10 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         baseOpts: buildTelegramSendOptions({
           cfg,
           mediaLocalRoots,
-          accountId,
-          replyToId,
-          threadId,
-          silent,
+          accountId: accountId ?? undefined,
+          replyToId: replyToId ?? undefined,
+          threadId: threadId != null ? String(threadId) : undefined,
+          silent: silent ?? undefined,
         }),
       });
       return { channel: "telegram", ...result };
@@ -402,11 +402,11 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         cfg,
         to,
         text,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
-        threadId,
-        silent,
+        replyToId: replyToId ?? undefined,
+        threadId: threadId != null ? String(threadId) : undefined,
+        silent: silent ?? undefined,
       });
       return { channel: "telegram", ...result };
     },
@@ -428,11 +428,11 @@ export const telegramPlugin: ChannelPlugin<ResolvedTelegramAccount, TelegramProb
         text,
         mediaUrl,
         mediaLocalRoots,
-        accountId,
+        accountId: accountId ?? undefined,
         deps,
-        replyToId,
-        threadId,
-        silent,
+        replyToId: replyToId ?? undefined,
+        threadId: threadId != null ? String(threadId) : undefined,
+        silent: silent ?? undefined,
       });
       return { channel: "telegram", ...result };
     },
