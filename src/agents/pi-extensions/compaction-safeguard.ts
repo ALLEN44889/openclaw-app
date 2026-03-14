@@ -20,6 +20,7 @@ import {
   summarizeInStages,
 } from "../compaction.js";
 import { collectTextContentBlocks } from "../content-blocks.js";
+import { extractMessageText, isMeaningfulMessage } from "../message-text.js";
 import { wrapUntrustedPromptDataBlock } from "../sanitize-for-prompt.js";
 import { repairToolUseResultPairing } from "../session-transcript-repair.js";
 import { extractToolCallsFromAssistant, extractToolResultId } from "../tool-call-id.js";
@@ -179,8 +180,27 @@ function formatToolFailuresSection(failures: ToolFailure[]): string {
   return `\n\n## Tool Failures\n${lines.join("\n")}`;
 }
 
-function isRealConversationMessage(message: AgentMessage): boolean {
-  return message.role === "user" || message.role === "assistant" || message.role === "toolResult";
+const BOILERPLATE_PREFIXES = ["HEARTBEAT_OK", "NO_REPLY"];
+
+function isRealConversationMessage(
+  message: AgentMessage,
+  window?: AgentMessage[],
+  idx?: number,
+): boolean {
+  if (message.role === "user" && isMeaningfulMessage(message, BOILERPLATE_PREFIXES)) {
+    return true;
+  }
+  if (message.role === "assistant" && isMeaningfulMessage(message, BOILERPLATE_PREFIXES)) {
+    return true;
+  }
+  if (message.role === "toolResult") {
+    const i = idx ?? (window ? window.indexOf(message) : -1);
+    const prior = window ? window.slice(0, i) : [];
+    if (prior.some((m) => m.role === "user" && isMeaningfulMessage(m, BOILERPLATE_PREFIXES))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function computeFileLists(fileOps: FileOperations): {
@@ -205,27 +225,6 @@ function formatFileOperations(readFiles: string[], modifiedFiles: string[]): str
     return "";
   }
   return `\n\n${sections.join("\n\n")}`;
-}
-
-function extractMessageText(message: AgentMessage): string {
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") {
-    return content.trim();
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const block of content) {
-    if (!block || typeof block !== "object") {
-      continue;
-    }
-    const text = (block as { text?: unknown }).text;
-    if (typeof text === "string" && text.trim().length > 0) {
-      parts.push(text.trim());
-    }
-  }
-  return parts.join("\n").trim();
 }
 
 function formatNonTextPlaceholder(content: unknown): string | null {
@@ -702,7 +701,11 @@ async function readWorkspaceContextForSummary(): Promise<string> {
 export default function compactionSafeguardExtension(api: ExtensionAPI): void {
   api.on("session_before_compact", async (event, ctx) => {
     const { preparation, customInstructions: eventInstructions, signal } = event;
-    if (!preparation.messagesToSummarize.some(isRealConversationMessage)) {
+    if (
+      !preparation.messagesToSummarize.some((m, i) =>
+        isRealConversationMessage(m, preparation.messagesToSummarize, i),
+      )
+    ) {
       log.warn(
         "Compaction safeguard: cancelling compaction with no real conversation messages to summarize.",
       );
