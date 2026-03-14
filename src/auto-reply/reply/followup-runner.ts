@@ -165,6 +165,7 @@ export function createFollowupRunner(params: {
             cfg: queued.run.config,
             agentId: queued.run.agentId,
             sessionKey: queued.run.sessionKey,
+            hasSessionModelOverride: queued.run.hasSessionModelOverride,
           }),
           run: async (provider, model, runOptions) => {
             const authProfile = resolveRunAuthProfile(queued.run, provider);

@@ -81,6 +81,8 @@ export type FollowupRun = {
     inputProvenance?: InputProvenance;
     extraSystemPrompt?: string;
     enforceFinalTag?: boolean;
+    /** True when provider/model come from a session-level override (modelOverride/providerOverride). */
+    hasSessionModelOverride?: boolean;
   };
 };
 
