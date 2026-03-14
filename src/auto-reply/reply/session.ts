@@ -118,9 +118,9 @@ function resolveAcpResetBindingContext(ctx: MsgContext): {
     const conversationId = resolveFeishuConversationId({
       ctx: {
         MessageThreadId: normalizedThreadId || undefined,
-        ChatType: normalizeSessionText(ctx.ChatType) || undefined,
-        OriginatingTo: normalizeSessionText(ctx.OriginatingTo) || undefined,
-        To: normalizeSessionText(ctx.To) || undefined,
+        ChatType: ctx.ChatType?.trim() || undefined,
+        OriginatingTo: ctx.OriginatingTo?.trim() || undefined,
+        To: ctx.To?.trim() || undefined,
       },
       command: {},
     });
