@@ -33,12 +33,19 @@ async function resolveProvidersForModelsJson(params: {
 }): Promise<Record<string, ProviderConfig>> {
   const { cfg, agentDir, env } = params;
   const explicitProviders = cfg.models?.providers ?? {};
-  const implicitProviders = await resolveImplicitProviders({
-    agentDir,
-    config: cfg,
-    env,
-    explicitProviders,
-  });
+  const hasExplicitProviders = Object.keys(explicitProviders).length > 0;
+
+  // When the user has explicitly configured providers, skip implicit
+  // env-var-based provider auto-discovery to avoid silent cost leaks and
+  // confusing startup errors from unrelated credentials (#33327).
+  const implicitProviders = hasExplicitProviders
+    ? {}
+    : await resolveImplicitProviders({
+        agentDir,
+        config: cfg,
+        env,
+        explicitProviders,
+      });
   return mergeProviders({
     implicit: implicitProviders,
     explicit: explicitProviders,
