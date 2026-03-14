@@ -12,6 +12,11 @@ export type FeishuCardActionEvent = {
   action: {
     value: Record<string, unknown>;
     tag: string;
+    name?: string;
+    option?: string;
+    options?: string[];
+    input_value?: string;
+    form_value?: Record<string, unknown>;
   };
   context: {
     open_id: string;
@@ -31,10 +36,28 @@ export async function handleFeishuCardAction(params: {
   const account = resolveFeishuAccount({ cfg, accountId });
   const log = runtime?.log ?? console.log;
 
-  // Extract action value
+  // Extract action value — include interactive component fields when present
   const actionValue = event.action.value;
+  const hasExtraFields =
+    event.action.form_value !== undefined ||
+    event.action.input_value !== undefined ||
+    event.action.option !== undefined ||
+    event.action.options !== undefined;
+
   let content = "";
-  if (typeof actionValue === "object" && actionValue !== null) {
+  if (hasExtraFields) {
+    // Build a structured payload so the agent receives all form/input data
+    const payload: Record<string, unknown> = {
+      action: event.action.tag,
+      value: actionValue,
+    };
+    if (event.action.form_value !== undefined) payload.form_value = event.action.form_value;
+    if (event.action.input_value !== undefined) payload.input_value = event.action.input_value;
+    if (event.action.name !== undefined) payload.name = event.action.name;
+    if (event.action.option !== undefined) payload.option = event.action.option;
+    if (event.action.options !== undefined) payload.options = event.action.options;
+    content = JSON.stringify(payload);
+  } else if (typeof actionValue === "object" && actionValue !== null) {
     if ("text" in actionValue && typeof actionValue.text === "string") {
       content = actionValue.text;
     } else if ("command" in actionValue && typeof actionValue.command === "string") {
