@@ -808,7 +808,7 @@ describe("createTelegramBot", () => {
         }),
     );
     try {
-      createTelegramBot({ token: "tok" });
+      createTelegramBot({ token: "tok", proxyFetch: globalThis.fetch });
       const handler = getOnHandler("message") as (ctx: Record<string, unknown>) => Promise<void>;
 
       await handler({
@@ -1326,7 +1326,7 @@ describe("createTelegramBot", () => {
     expect(replySpy).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks control commands from unauthorized senders in per-group open groups", async () => {
+  it("drops control commands from unauthorized senders in per-group open groups", async () => {
     onSpy.mockClear();
     replySpy.mockClear();
     loadConfig.mockReturnValue({
@@ -1359,6 +1359,7 @@ describe("createTelegramBot", () => {
     });
 
     expect(replySpy).not.toHaveBeenCalled();
+    expect(sendMessageSpy).not.toHaveBeenCalled();
   });
   it("sets command target session key for dm topic commands", async () => {
     onSpy.mockClear();

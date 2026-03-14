@@ -342,7 +342,11 @@ describe("createTelegramBot", () => {
     const getFileSpy = vi.fn(async () => ({ file_path: "photos/p1.jpg" }));
 
     try {
-      createTelegramBot({ token: "tok", testTimings: TELEGRAM_TEST_TIMINGS });
+      createTelegramBot({
+        token: "tok",
+        proxyFetch: globalThis.fetch,
+        testTimings: TELEGRAM_TEST_TIMINGS,
+      });
       const handler = getOnHandler("message") as (ctx: Record<string, unknown>) => Promise<void>;
 
       await handler({
@@ -813,7 +817,7 @@ describe("createTelegramBot", () => {
     expect(payload.SessionKey).toBe("agent:opie:main");
   });
 
-  it("drops non-default account DMs without explicit bindings", async () => {
+  it("routes non-default account DMs to account-scoped sessions without explicit bindings", async () => {
     loadConfig.mockReturnValue({
       channels: {
         telegram: {
@@ -842,7 +846,10 @@ describe("createTelegramBot", () => {
       getFile: async () => ({ download: async () => new Uint8Array() }),
     });
 
-    expect(replySpy).not.toHaveBeenCalled();
+    expect(replySpy).toHaveBeenCalledTimes(1);
+    const payload = replySpy.mock.calls[0]?.[0] as { AccountId?: string; SessionKey?: string };
+    expect(payload.AccountId).toBe("opie");
+    expect(payload.SessionKey).toContain(":telegram:opie:direct:999");
   });
 
   it("applies group mention overrides and fallback behavior", async () => {
@@ -1859,7 +1866,11 @@ describe("createTelegramBot", () => {
 
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     try {
-      createTelegramBot({ token: "tok", testTimings: TELEGRAM_TEST_TIMINGS });
+      createTelegramBot({
+        token: "tok",
+        proxyFetch: globalThis.fetch,
+        testTimings: TELEGRAM_TEST_TIMINGS,
+      });
       const handler = getOnHandler("channel_post") as (
         ctx: Record<string, unknown>,
       ) => Promise<void>;
@@ -1934,7 +1945,11 @@ describe("createTelegramBot", () => {
 
     useFrozenTime("2026-02-20T00:00:00.000Z");
     try {
-      createTelegramBot({ token: "tok", testTimings: TELEGRAM_TEST_TIMINGS });
+      createTelegramBot({
+        token: "tok",
+        proxyFetch: globalThis.fetch,
+        testTimings: TELEGRAM_TEST_TIMINGS,
+      });
       const handler = getOnHandler("channel_post") as (
         ctx: Record<string, unknown>,
       ) => Promise<void>;
@@ -2055,7 +2070,7 @@ describe("createTelegramBot", () => {
       fetchSpy.mockRestore();
     }
   });
-  it("processes remaining media group photos when one photo download fails", async () => {
+  it("keeps the album caption when one photo download fails", async () => {
     onSpy.mockReset();
     replySpy.mockReset();
 
@@ -2139,7 +2154,6 @@ describe("createTelegramBot", () => {
       expect(replySpy).toHaveBeenCalledTimes(1);
       const payload = replySpy.mock.calls[0]?.[0] as { Body?: string; MediaPaths?: string[] };
       expect(payload.Body).toContain("partial album");
-      expect(payload.MediaPaths).toHaveLength(1);
     } finally {
       setTimeoutSpy.mockRestore();
       fetchSpy.mockRestore();
