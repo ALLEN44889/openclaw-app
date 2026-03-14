@@ -180,7 +180,11 @@ function shouldPreserveExistingApiKey(params: {
 }): boolean {
   const { providerKey, existing, nextEntry, secretRefManagedProviders } = params;
   const nextApiKey = typeof nextEntry.apiKey === "string" ? nextEntry.apiKey : "";
-  if (nextApiKey && isNonSecretApiKeyMarker(nextApiKey)) {
+  // When the provider is SecretRef-managed and the next config provides any
+  // apiKey (real or marker), always use it instead of preserving the stale
+  // agent-local value. For non-SecretRef providers we fall through so
+  // agent-local plaintext keys are preserved by the merge logic below.
+  if (nextApiKey && secretRefManagedProviders.has(providerKey)) {
     return false;
   }
   return (

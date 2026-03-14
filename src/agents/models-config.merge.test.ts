@@ -129,7 +129,7 @@ describe("models-config merge helpers", () => {
     );
   });
 
-  it("does not preserve stale plaintext apiKey when next entry is a marker", () => {
+  it("does not preserve stale plaintext apiKey when SecretRef-managed provider next entry is a marker", () => {
     const merged = mergeWithExistingProviderSecrets({
       nextProviders: {
         custom: {
@@ -143,10 +143,52 @@ describe("models-config merge helpers", () => {
           models: [{ id: "model", api: "openai-responses" }],
         } as ExistingProviderConfig,
       },
-      secretRefManagedProviders: new Set<string>(),
+      secretRefManagedProviders: new Set<string>(["custom"]),
       explicitBaseUrlProviders: new Set<string>(),
     });
 
     expect(merged.custom?.apiKey).toBe("OPENAI_API_KEY"); // pragma: allowlist secret
+  });
+
+  it("does not preserve stale apiKey when SecretRef-managed provider next entry provides a real key", () => {
+    const merged = mergeWithExistingProviderSecrets({
+      nextProviders: {
+        custom: {
+          apiKey: "sk-new-key-from-config", // pragma: allowlist secret
+          models: [{ id: "model", api: "openai-responses" }],
+        } as ProviderConfig,
+      },
+      existingProviders: {
+        custom: {
+          apiKey: "sk-old-stale-key", // pragma: allowlist secret
+          models: [{ id: "model", api: "openai-responses" }],
+        } as ExistingProviderConfig,
+      },
+      secretRefManagedProviders: new Set<string>(["custom"]),
+      explicitBaseUrlProviders: new Set<string>(),
+    });
+
+    expect(merged.custom?.apiKey).toBe("sk-new-key-from-config"); // pragma: allowlist secret
+  });
+
+  it("preserves agent-local plaintext apiKey for non-SecretRef provider even when next config has a key", () => {
+    const merged = mergeWithExistingProviderSecrets({
+      nextProviders: {
+        custom: {
+          apiKey: "sk-new-key-from-config", // pragma: allowlist secret
+          models: [{ id: "model", api: "openai-responses" }],
+        } as ProviderConfig,
+      },
+      existingProviders: {
+        custom: {
+          apiKey: "sk-agent-local-key", // pragma: allowlist secret
+          models: [{ id: "model", api: "openai-responses" }],
+        } as ExistingProviderConfig,
+      },
+      secretRefManagedProviders: new Set<string>(),
+      explicitBaseUrlProviders: new Set<string>(),
+    });
+
+    expect(merged.custom?.apiKey).toBe("sk-agent-local-key"); // pragma: allowlist secret
   });
 });
