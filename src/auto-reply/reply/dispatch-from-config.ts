@@ -12,6 +12,8 @@ import { fireAndForgetHook } from "../../hooks/fire-and-forget.js";
 import { createInternalHookEvent, triggerInternalHook } from "../../hooks/internal-hooks.js";
 import {
   deriveInboundMessageHookContext,
+  toPluginInboundClaimContext,
+  toPluginInboundClaimEvent,
   toInternalMessageReceivedContext,
   toPluginMessageContext,
   toPluginMessageReceivedEvent,
@@ -184,6 +186,19 @@ export async function dispatchReplyFromConfig(params: {
   const hookContext = deriveInboundMessageHookContext(ctx, { messageId: messageIdForHook });
   const { isGroup, groupId } = hookContext;
 
+  let pluginClaimedInbound = false;
+  if (hookRunner?.hasHooks("inbound_claim")) {
+    const inboundClaim = await hookRunner.runInboundClaim(
+      toPluginInboundClaimEvent(hookContext, {
+        commandAuthorized:
+          typeof ctx.CommandAuthorized === "boolean" ? ctx.CommandAuthorized : undefined,
+        wasMentioned: typeof ctx.WasMentioned === "boolean" ? ctx.WasMentioned : undefined,
+      }),
+      toPluginInboundClaimContext(hookContext),
+    );
+    pluginClaimedInbound = inboundClaim?.handled === true;
+  }
+
   // Trigger plugin hooks (fire-and-forget)
   if (hookRunner?.hasHooks("message_received")) {
     fireAndForgetHook(
@@ -206,6 +221,12 @@ export async function dispatchReplyFromConfig(params: {
       ),
       "dispatch-from-config: message_received internal hook failed",
     );
+  }
+
+  if (pluginClaimedInbound) {
+    markIdle("plugin_claim");
+    recordProcessed("completed", { reason: "plugin-claimed" });
+    return { queuedFinal: false, counts: dispatcher.getQueuedCounts() };
   }
 
   // Check if we should route replies to originating channel instead of dispatcher.
