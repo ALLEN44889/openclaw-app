@@ -593,7 +593,13 @@ export function createAgentEventHandler({
       }
       if (!isAborted && evt.stream === "assistant" && typeof evt.data?.text === "string") {
         emitChatDelta(sessionKey, clientRunId, evt.runId, evt.seq, evt.data.text, evt.data.delta);
-      } else if (!isAborted && (lifecyclePhase === "end" || lifecyclePhase === "error")) {
+      } else if (!isAborted && lifecyclePhase === "error") {
+        // Non-terminal error (e.g. model fallback): reset streaming buffer so
+        // the fallback model starts fresh, but do NOT shift the registry or
+        // emit a terminal chat event — the run is still in progress.
+        chatRunState.buffers.delete(clientRunId);
+        chatRunState.deltaLastBroadcastLen.delete(clientRunId);
+      } else if (!isAborted && lifecyclePhase === "end") {
         const evtStopReason =
           typeof evt.data?.stopReason === "string" ? evt.data.stopReason : undefined;
         if (chatLink) {
@@ -607,7 +613,7 @@ export function createAgentEventHandler({
             finished.clientRunId,
             evt.runId,
             evt.seq,
-            lifecyclePhase === "error" ? "error" : "done",
+            "done",
             evt.data?.error,
             evtStopReason,
           );
@@ -617,7 +623,7 @@ export function createAgentEventHandler({
             eventRunId,
             evt.runId,
             evt.seq,
-            lifecyclePhase === "error" ? "error" : "done",
+            "done",
             evt.data?.error,
             evtStopReason,
           );
@@ -633,7 +639,7 @@ export function createAgentEventHandler({
       }
     }
 
-    if (lifecyclePhase === "end" || lifecyclePhase === "error") {
+    if (lifecyclePhase === "end") {
       toolEventRecipients.markFinal(evt.runId);
       clearAgentRunContext(evt.runId);
       agentRunSeq.delete(evt.runId);
